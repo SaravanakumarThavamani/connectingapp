@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "1068655959524",
+    "project_id": "callingapp-42938",
+    "storage_bucket": "callingapp-42938.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1068655959524:android:af4af0ce58615c8a037bf1",
+        "android_client_info": {
+          "package_name": "com.saravanan.callapp"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyARBfWswapF7pFhmYEVdCwso6hyhPVtcVg"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
