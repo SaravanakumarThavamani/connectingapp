@@ -104,7 +104,7 @@ class _IncomingCallScreenState extends ConsumerState<IncomingCallScreen> {
                   CallButton(
                     icon: Icons.call_end_rounded,
                     label: 'Decline',
-                    color: const Color(0xFFE24B4A),
+                    color: AppColors.danger,
                     size: 68,
                     onTap: _decline,
                   ),

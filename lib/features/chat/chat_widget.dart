@@ -1,3 +1,4 @@
+import 'package:connectingapp/const/color_constant.dart';
 import 'package:connectingapp/const/common_text_widget.dart';
 import 'package:connectingapp/const/size_constant.dart';
 import 'package:connectingapp/core/image_codec.dart';
@@ -88,12 +89,12 @@ class CallButton extends StatelessWidget {
               shape: BoxShape.circle,
               color:
                   color ??
-                  (active ? Colors.white : Colors.white.withOpacity(0.18)),
+                  (active ? Colors.white : Colors.white.withValues(alpha: 0.16)),
             ),
             child: Icon(
               icon,
               size: d * 0.44,
-              color: active ? const Color(0xFF3730A3) : Colors.white,
+              color: active ? AppColors.primaryDark : Colors.white,
             ),
           ),
         ),

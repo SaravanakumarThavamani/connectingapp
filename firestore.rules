@@ -4,16 +4,46 @@ service cloud.firestore {
 
     function signedIn() { return request.auth != null; }
 
-    // Profiles: anyone signed in can read (contacts list); only owner writes.
+    // Same sorted "<uidA>_<uidB>" id the app uses for chats and friendships.
+    function pairId(a, b) { return a < b ? a + '_' + b : b + '_' + a; }
+
+    function areFriends(a, b) {
+      return exists(/databases/$(database)/documents/friendships/$(pairId(a, b))) &&
+        get(/databases/$(database)/documents/friendships/$(pairId(a, b))).data.status == 'accepted';
+    }
+
+    // Profiles: anyone signed in can read (find people); only the owner writes.
     match /users/{uid} {
       allow read: if signedIn();
       allow create, update: if signedIn() && request.auth.uid == uid;
     }
 
-    // 1-to-1 chats: chatId = "<uidA>_<uidB>" (sorted)
+    // Friend requests. pending -> accepted (only by the person who received it).
+    match /friendships/{pid} {
+      allow read: if signedIn() && request.auth.uid in resource.data.members;
+      allow create: if signedIn() &&
+        request.resource.data.requesterId == request.auth.uid &&
+        request.resource.data.status == 'pending' &&
+        request.resource.data.members.size() == 2 &&
+        request.auth.uid in request.resource.data.members &&
+        pid == pairId(request.resource.data.members[0], request.resource.data.members[1]);
+      allow update: if signedIn() &&
+        request.auth.uid in resource.data.members &&
+        resource.data.status == 'pending' &&
+        resource.data.requesterId != request.auth.uid &&
+        request.resource.data.status == 'accepted' &&
+        request.resource.data.members == resource.data.members &&
+        request.resource.data.requesterId == resource.data.requesterId;
+      // decline, cancel and unfriend
+      allow delete: if signedIn() && request.auth.uid in resource.data.members;
+    }
+
+    // 1-to-1 chats (friends only): chatId = "<uidA>_<uidB>" (sorted)
     match /chats/{chatId} {
       allow read: if signedIn() && request.auth.uid in resource.data.members;
-      allow create: if signedIn() && request.auth.uid in request.resource.data.members;
+      allow create: if signedIn() &&
+        request.auth.uid in request.resource.data.members &&
+        areFriends(request.resource.data.members[0], request.resource.data.members[1]);
       allow update: if signedIn() && request.auth.uid in resource.data.members;
 
       match /messages/{messageId} {
@@ -23,16 +53,20 @@ service cloud.firestore {
           request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.members;
         allow create: if signedIn() &&
           request.resource.data.senderId == request.auth.uid &&
-          request.auth.uid in getAfter(/databases/$(database)/documents/chats/$(chatId)).data.members;
+          request.auth.uid in getAfter(/databases/$(database)/documents/chats/$(chatId)).data.members &&
+          areFriends(
+            getAfter(/databases/$(database)/documents/chats/$(chatId)).data.members[0],
+            getAfter(/databases/$(database)/documents/chats/$(chatId)).data.members[1]);
       }
     }
 
-    // Call signalling
+    // Call signalling (friends only)
     match /calls/{callId} {
       allow read: if signedIn() && request.auth.uid in resource.data.members;
       allow create: if signedIn() &&
         request.resource.data.callerId == request.auth.uid &&
-        request.auth.uid in request.resource.data.members;
+        request.auth.uid in request.resource.data.members &&
+        areFriends(request.resource.data.callerId, request.resource.data.calleeId);
       allow update: if signedIn() && request.auth.uid in resource.data.members;
 
       match /{candidates}/{docId} {

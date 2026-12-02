@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:connectingapp/const/color_constant.dart';
 import 'package:connectingapp/const/common_text_widget.dart';
 import 'package:connectingapp/const/size_constant.dart';
+import 'package:connectingapp/core/friend_repository.dart';
 import 'package:connectingapp/core/image_codec.dart';
 import 'package:connectingapp/core/providers.dart';
 import 'package:connectingapp/core/user_repository.dart';
@@ -65,29 +66,32 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     return Scaffold(
       backgroundColor: AppColors.bg,
       appBar: AppBar(
-        backgroundColor: AppColors.primary,
-        foregroundColor: Colors.white,
+        backgroundColor: AppColors.surface,
+        foregroundColor: AppColors.text,
         elevation: 0,
         titleSpacing: 0,
+        shape: const Border(bottom: BorderSide(color: AppColors.outline)),
         title: Row(
           children: [
-            Avatar(name: name, photoUrl: photo, size: 36),
-            SizedBox(width: context.sw(10)),
+            Avatar(name: name, photoUrl: photo, size: 40),
+            SizedBox(width: context.sw(12)),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   AppText(
                     name,
-                    size: 15,
+                    size: 16,
                     weight: FontWeight.w600,
-                    color: Colors.white,
+                    color: AppColors.text,
                     maxLines: 1,
                   ),
                   AppText(
                     _lastSeenText(other),
-                    size: 11,
-                    color: Colors.white70,
+                    size: 12,
+                    color: (other?.online ?? false)
+                        ? AppColors.accent
+                        : AppColors.textSecondary,
                   ),
                 ],
               ),
@@ -96,21 +100,72 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         ),
         actions: [
           IconButton(
-            icon: const Icon(Icons.call_rounded),
+            tooltip: 'Voice call',
+            color: AppColors.primary,
+            icon: const Icon(Icons.call_outlined),
             onPressed: () =>
                 startCall(context, ref, chat: callChat, video: false),
           ),
           IconButton(
-            icon: const Icon(Icons.videocam_rounded),
+            tooltip: 'Video call',
+            color: AppColors.primary,
+            icon: const Icon(Icons.videocam_outlined),
             onPressed: () =>
                 startCall(context, ref, chat: callChat, video: true),
           ),
+          PopupMenuButton<String>(
+            tooltip: 'More',
+            onSelected: (v) async {
+              if (v != 'clear') return;
+              final ok = await showDialog<bool>(
+                context: context,
+                builder: (ctx) => AlertDialog(
+                  title: const Text('Clear chat?'),
+                  content: const Text(
+                    'All messages will be cleared from your chat. '
+                    'The other person keeps their copy.',
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(ctx, false),
+                      child: const Text('Cancel'),
+                    ),
+                    TextButton(
+                      onPressed: () => Navigator.pop(ctx, true),
+                      child: const Text('Clear'),
+                    ),
+                  ],
+                ),
+              );
+              final me = ref.read(uidProvider);
+              if (ok == true && me != null) {
+                await ref
+                    .read(chatRepositoryProvider)
+                    .clearHistory(chat.id, me);
+              }
+            },
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: 'clear', child: Text('Clear chat')),
+            ],
+          ),
+          SizedBox(width: context.sw(4)),
         ],
       ),
       body: Column(
         children: [
           Expanded(child: _Messages(chatId: chat.id)),
-          _InputBar(chatId: chat.id, otherUid: chat.otherUid),
+          Consumer(
+            builder: (context, ref, _) {
+              final ready = ref.watch(friendshipsProvider).hasValue;
+              final isFriend = ref
+                  .watch(friendIdsProvider)
+                  .contains(chat.otherUid);
+              if (!ready || isFriend) {
+                return _InputBar(chatId: chat.id, otherUid: chat.otherUid);
+              }
+              return _NotFriendsBar(name: name);
+            },
+          ),
         ],
       ),
     );
@@ -131,13 +186,13 @@ class _Messages extends ConsumerWidget {
         child: AppText(
           'Could not load messages',
           size: 14,
-          color: Colors.grey.shade600,
+          color: AppColors.textSecondary,
         ),
       ),
       data: (messages) {
         if (messages.isEmpty) {
           return Center(
-            child: AppText('Say hi 👋', size: 14, color: Colors.grey.shade600),
+            child: AppText('Say hi 👋', size: 14, color: AppColors.textSecondary),
           );
         }
         final reversed = messages.reversed.toList();
@@ -170,7 +225,7 @@ class _Bubble extends StatelessWidget {
             vertical: context.sh(6),
           ),
           decoration: BoxDecoration(
-            color: const Color(0xFFEAF3DE),
+            color: AppColors.primarySoft,
             borderRadius: BorderRadius.circular(context.sw(12)),
           ),
           child: Row(
@@ -179,13 +234,13 @@ class _Bubble extends StatelessWidget {
               Icon(
                 message.video ? Icons.videocam_rounded : Icons.call_rounded,
                 size: context.sw(16),
-                color: const Color(0xFF27500A),
+                color: AppColors.textSecondary,
               ),
               SizedBox(width: context.sw(6)),
               AppText(
                 '${message.text}  ·  ${formatHm(message.time)}',
                 size: 12,
-                color: const Color(0xFF27500A),
+                color: AppColors.textSecondary,
               ),
             ],
           ),
@@ -195,10 +250,10 @@ class _Bubble extends StatelessWidget {
 
     final mine = message.mine;
     final radius = BorderRadius.only(
-      topLeft: Radius.circular(context.sw(16)),
-      topRight: Radius.circular(context.sw(16)),
-      bottomLeft: Radius.circular(mine ? context.sw(16) : context.sw(4)),
-      bottomRight: Radius.circular(mine ? context.sw(4) : context.sw(16)),
+      topLeft: Radius.circular(context.sw(18)),
+      topRight: Radius.circular(context.sw(18)),
+      bottomLeft: Radius.circular(mine ? context.sw(18) : context.sw(4)),
+      bottomRight: Radius.circular(mine ? context.sw(4) : context.sw(18)),
     );
 
     return Align(
@@ -213,8 +268,9 @@ class _Bubble extends StatelessWidget {
               ),
         constraints: BoxConstraints(maxWidth: context.sw(260)),
         decoration: BoxDecoration(
-          color: mine ? AppColors.primary : Colors.white,
+          color: mine ? AppColors.primary : AppColors.surface,
           borderRadius: radius,
+          border: mine ? null : Border.all(color: AppColors.outline),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.end,
@@ -251,7 +307,8 @@ class _Bubble extends StatelessWidget {
                 alignment: Alignment.centerLeft,
                 child: AppText(
                   message.text,
-                  size: 14,
+                  size: 15,
+                  height: 1.35,
                   color: mine ? Colors.white : AppColors.text,
                 ),
               ),
@@ -388,7 +445,10 @@ class _InputBarState extends ConsumerState<_InputBar> {
     return SafeArea(
       top: false,
       child: Container(
-        color: Colors.white,
+        decoration: const BoxDecoration(
+          color: AppColors.surface,
+          border: Border(top: BorderSide(color: AppColors.outline)),
+        ),
         padding: EdgeInsets.symmetric(
           horizontal: context.sw(10),
           vertical: context.sh(8),
@@ -406,8 +466,8 @@ class _InputBarState extends ConsumerState<_InputBar> {
                 IconButton(
                   onPressed: _pickImage,
                   icon: const Icon(
-                    Icons.attach_file_rounded,
-                    color: AppColors.hint,
+                    Icons.add_photo_alternate_outlined,
+                    color: AppColors.textSecondary,
                   ),
                 ),
                 Expanded(
@@ -417,16 +477,16 @@ class _InputBarState extends ConsumerState<_InputBar> {
                     textCapitalization: TextCapitalization.sentences,
                     onSubmitted: (_) => _send(),
                     decoration: InputDecoration(
-                      hintText: 'Message',
+                      hintText: 'Write a message',
                       hintStyle: const TextStyle(color: AppColors.hint),
                       filled: true,
-                      fillColor: AppColors.bg,
+                      fillColor: AppColors.field,
                       contentPadding: EdgeInsets.symmetric(
                         horizontal: context.sw(16),
                         vertical: context.sh(10),
                       ),
                       border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(context.sw(22)),
+                        borderRadius: BorderRadius.circular(context.sw(24)),
                         borderSide: BorderSide.none,
                       ),
                     ),
@@ -453,6 +513,37 @@ class _InputBarState extends ConsumerState<_InputBar> {
               ],
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _NotFriendsBar extends StatelessWidget {
+  final String name;
+  const _NotFriendsBar({required this.name});
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      top: false,
+      child: Container(
+        width: double.infinity,
+        padding: EdgeInsets.symmetric(
+          horizontal: context.sw(16),
+          vertical: context.sh(14),
+        ),
+        decoration: const BoxDecoration(
+          color: AppColors.surface,
+          border: Border(top: BorderSide(color: AppColors.outline)),
+        ),
+        child: AppText(
+          'You and $name are not friends. Send or accept a friend request '
+          'from the People tab to chat and call.',
+          size: 13,
+          color: AppColors.textSecondary,
+          align: TextAlign.center,
+          height: 1.4,
         ),
       ),
     );

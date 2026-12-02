@@ -1,5 +1,6 @@
 import 'package:connectingapp/const/color_constant.dart';
 import 'package:connectingapp/const/common_text_widget.dart';
+import 'package:connectingapp/const/gradient_header.dart';
 import 'package:connectingapp/const/size_constant.dart';
 import 'package:connectingapp/features/chat/chat_provider.dart';
 import 'package:connectingapp/features/chat/chat_screen.dart';
@@ -27,67 +28,21 @@ class _Header extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return Container(
-      width: double.infinity,
-      padding: EdgeInsets.fromLTRB(
-        context.sw(16),
-        MediaQuery.paddingOf(context).top + context.sh(12),
-        context.sw(16),
-        context.sh(16),
-      ),
-      decoration: BoxDecoration(
-        color: AppColors.primary,
-        borderRadius: BorderRadius.only(
-          bottomLeft: Radius.circular(context.sw(28)),
-          bottomRight: Radius.circular(context.sw(28)),
+    return TabHeader(
+      title: 'Chats',
+      onSearch: ref.read(chatSearchProvider.notifier).set,
+      searchHint: 'Search chats',
+      trailing: IconButton(
+        tooltip: 'New chat',
+        onPressed: () => Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const ContactsScreen(picker: true)),
         ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const AppText(
-                'Chats',
-                size: 24,
-                weight: FontWeight.bold,
-                color: Colors.white,
-              ),
-              IconButton(
-                tooltip: 'New chat',
-                onPressed: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => const ContactsScreen(picker: true),
-                  ),
-                ),
-                icon: const Icon(Icons.add_rounded, color: Colors.white),
-              ),
-            ],
-          ),
-          SizedBox(height: context.sh(8)),
-          TextField(
-            onChanged: ref.read(chatSearchProvider.notifier).set,
-            style: const TextStyle(color: Colors.white),
-            cursorColor: Colors.white,
-            decoration: InputDecoration(
-              hintText: 'Search',
-              hintStyle: const TextStyle(color: Colors.white70),
-              prefixIcon: const Icon(
-                Icons.search_rounded,
-                color: Colors.white70,
-              ),
-              filled: true,
-              fillColor: Colors.white.withOpacity(0.2),
-              contentPadding: EdgeInsets.symmetric(vertical: context.sh(12)),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(context.sw(14)),
-                borderSide: BorderSide.none,
-              ),
-            ),
-          ),
-        ],
+        style: IconButton.styleFrom(
+          backgroundColor: AppColors.primarySoft,
+          foregroundColor: AppColors.primary,
+        ),
+        icon: const Icon(Icons.edit_square),
       ),
     );
   }
@@ -105,24 +60,22 @@ class _ChatList extends ConsumerWidget {
       return const Center(child: CircularProgressIndicator());
     }
     if (chats.isEmpty) {
-      return Center(
-        child: AppText(
-          'No chats yet. Tap + to start one.',
-          size: 14,
-          color: Colors.grey.shade600,
-        ),
+      return const EmptyState(
+        icon: Icons.chat_bubble_outline_rounded,
+        title: 'No conversations yet',
+        hint: 'Tap the pencil icon to pick a contact and say hello.',
       );
     }
 
-    return ListView.separated(
-      padding: EdgeInsets.symmetric(vertical: context.sh(8)),
-      itemCount: chats.length,
-      separatorBuilder: (_, __) => Divider(
-        height: 1,
-        indent: context.sw(76),
-        color: Colors.grey.shade200,
+    return ColoredBox(
+      color: AppColors.surface,
+      child: ListView.separated(
+        padding: EdgeInsets.symmetric(vertical: context.sh(4)),
+        itemCount: chats.length,
+        separatorBuilder: (_, __) =>
+            Divider(indent: context.sw(80), endIndent: context.sw(16)),
+        itemBuilder: (context, i) => _ChatTile(chat: chats[i]),
       ),
-      itemBuilder: (context, i) => _ChatTile(chat: chats[i]),
     );
   }
 }
@@ -133,6 +86,7 @@ class _ChatTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final unread = chat.unread > 0;
     return InkWell(
       onTap: () => Navigator.push(
         context,
@@ -141,53 +95,62 @@ class _ChatTile extends StatelessWidget {
       child: Padding(
         padding: EdgeInsets.symmetric(
           horizontal: context.sw(16),
-          vertical: context.sh(10),
+          vertical: context.sh(12),
         ),
         child: Row(
           children: [
-            ChatAvatar(chat: chat),
-            SizedBox(width: context.sw(12)),
+            ChatAvatar(chat: chat, size: 52),
+            SizedBox(width: context.sw(14)),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   AppText(
                     chat.name,
-                    size: 15,
+                    size: 16,
                     weight: FontWeight.w600,
                     color: AppColors.text,
                     maxLines: 1,
                   ),
-                  SizedBox(height: context.sh(2)),
+                  SizedBox(height: context.sh(3)),
                   AppText(
                     chat.lastMessage,
-                    size: 13,
-                    color: Colors.grey.shade600,
+                    size: 14,
+                    weight: unread ? FontWeight.w500 : FontWeight.w400,
+                    color: unread ? AppColors.text : AppColors.textSecondary,
                     maxLines: 1,
                   ),
                 ],
               ),
             ),
+            SizedBox(width: context.sw(10)),
             Column(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                AppText(chat.time, size: 11, color: Colors.grey.shade600),
-                if (chat.unread > 0) ...[
-                  SizedBox(height: context.sh(4)),
+                AppText(
+                  chat.time,
+                  size: 12,
+                  weight: unread ? FontWeight.w600 : FontWeight.w400,
+                  color: unread ? AppColors.primary : AppColors.hint,
+                ),
+                if (unread) ...[
+                  SizedBox(height: context.sh(6)),
                   Container(
+                    constraints: BoxConstraints(minWidth: context.sw(20)),
                     padding: EdgeInsets.symmetric(
-                      horizontal: context.sw(7),
+                      horizontal: context.sw(6),
                       vertical: context.sh(2),
                     ),
                     decoration: BoxDecoration(
-                      color: AppColors.accent,
+                      color: AppColors.primary,
                       borderRadius: BorderRadius.circular(context.sw(10)),
                     ),
                     child: AppText(
-                      '${chat.unread}',
+                      chat.unread > 99 ? '99+' : '${chat.unread}',
                       size: 11,
-                      weight: FontWeight.w600,
+                      weight: FontWeight.w700,
                       color: Colors.white,
+                      align: TextAlign.center,
                     ),
                   ),
                 ],

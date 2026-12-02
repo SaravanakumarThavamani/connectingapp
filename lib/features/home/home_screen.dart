@@ -1,5 +1,7 @@
 import 'package:connectingapp/const/color_constant.dart';
+import 'package:connectingapp/core/friend_repository.dart';
 import 'package:connectingapp/core/providers.dart';
+import 'package:connectingapp/core/push_service.dart';
 import 'package:connectingapp/core/user_repository.dart';
 import 'package:connectingapp/features/calls/calls_screen.dart';
 import 'package:connectingapp/features/chat/call_provider.dart';
@@ -34,7 +36,23 @@ class _MainScreenState extends ConsumerState<MainScreen>
         await repo.ensureProfile(user); // safety net
         await repo.setOnline(user.uid, true);
       } catch (_) {}
+      // Free push notifications (token saved to users/{uid}.fcmTokens).
+      ref.read(pushServiceProvider).start(user.uid, onOpen: _onPushOpen);
     });
+  }
+
+  /// A notification was tapped: jump to the matching tab.
+  void _onPushOpen(Map<String, dynamic> data) {
+    final nav = ref.read(navIndexProvider.notifier);
+    switch (data['type']) {
+      case 'message':
+        nav.set(0);
+      case 'call':
+        nav.set(1);
+      case 'friend_request':
+      case 'friend_accept':
+        nav.set(2);
+    }
   }
 
   @override
@@ -81,39 +99,64 @@ class _MainScreenState extends ConsumerState<MainScreen>
       ProfileScreen(),
     ];
 
+    final requests = ref.watch(incomingRequestsProvider).length;
+    final unread = ref
+        .watch(chatListProvider)
+        .fold<int>(0, (sum, c) => sum + c.unread);
+
     return Scaffold(
-      backgroundColor: AppColors.bg,
+      backgroundColor: AppColors.surface,
       body: IndexedStack(index: index, children: pages),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: index,
-        onDestinationSelected: ref.read(navIndexProvider.notifier).set,
-        backgroundColor: Colors.white,
-        indicatorColor: AppColors.primary.withOpacity(0.12),
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.chat_bubble_outline_rounded),
-            selectedIcon: Icon(
-              Icons.chat_bubble_rounded,
-              color: AppColors.primary,
+      bottomNavigationBar: DecoratedBox(
+        decoration: const BoxDecoration(
+          border: Border(top: BorderSide(color: AppColors.outline)),
+        ),
+        child: NavigationBar(
+          selectedIndex: index,
+          onDestinationSelected: ref.read(navIndexProvider.notifier).set,
+          destinations: [
+            NavigationDestination(
+              icon: Badge(
+                isLabelVisible: unread > 0,
+                label: Text(unread > 99 ? '99+' : '$unread'),
+                backgroundColor: AppColors.primary,
+                child: const Icon(Icons.chat_bubble_outline_rounded),
+              ),
+              selectedIcon: Badge(
+                isLabelVisible: unread > 0,
+                label: Text(unread > 99 ? '99+' : '$unread'),
+                backgroundColor: AppColors.primary,
+                child: const Icon(Icons.chat_bubble_rounded),
+              ),
+              label: 'Chats',
             ),
-            label: 'Chats',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.call_outlined),
-            selectedIcon: Icon(Icons.call_rounded, color: AppColors.primary),
-            label: 'Calls',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.people_outline_rounded),
-            selectedIcon: Icon(Icons.people_rounded, color: AppColors.primary),
-            label: 'Contacts',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.person_outline_rounded),
-            selectedIcon: Icon(Icons.person_rounded, color: AppColors.primary),
-            label: 'Profile',
-          ),
-        ],
+            const NavigationDestination(
+              icon: Icon(Icons.call_outlined),
+              selectedIcon: Icon(Icons.call_rounded),
+              label: 'Calls',
+            ),
+            NavigationDestination(
+              icon: Badge(
+                isLabelVisible: requests > 0,
+                label: Text('$requests'),
+                backgroundColor: AppColors.danger,
+                child: const Icon(Icons.people_outline_rounded),
+              ),
+              selectedIcon: Badge(
+                isLabelVisible: requests > 0,
+                label: Text('$requests'),
+                backgroundColor: AppColors.danger,
+                child: const Icon(Icons.people_rounded),
+              ),
+              label: 'People',
+            ),
+            const NavigationDestination(
+              icon: Icon(Icons.person_outline_rounded),
+              selectedIcon: Icon(Icons.person_rounded),
+              label: 'Profile',
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -1,3 +1,4 @@
+import 'package:connectingapp/const/app_theme.dart';
 import 'package:connectingapp/core/firebase_options.dart';
 import 'package:connectingapp/features/auth/auth_gate.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -18,9 +19,9 @@ class MyApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Connecting app',
+      title: 'ChatCall',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(colorScheme: .fromSeed(seedColor: Colors.deepPurple)),
+      theme: AppTheme.light,
       home: const AuthGate(),
     );
   }

@@ -1,3 +1,4 @@
+import 'package:connectingapp/core/friend_repository.dart';
 import 'package:connectingapp/features/chat/call_provider.dart';
 import 'package:connectingapp/features/chat/chat_provider.dart';
 import 'package:connectingapp/features/chat/vide_screen.dart';
@@ -16,6 +17,14 @@ void startCall(
     ScaffoldMessenger.of(
       context,
     ).showSnackBar(const SnackBar(content: Text('You are already in a call')));
+    return;
+  }
+  if (!ref.read(friendIdsProvider).contains(chat.otherUid)) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Add ${chat.name} as a friend to call them'),
+      ),
+    );
     return;
   }
   ref.read(callProvider.notifier).startOutgoing(chat: chat, video: video);

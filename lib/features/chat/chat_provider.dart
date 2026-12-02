@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -122,27 +123,53 @@ class ChatRepository {
               orElse: () => '',
             );
             final unreadMap = (m['unread'] as Map?) ?? const {};
+            final lastAt = (m['lastMessageAt'] as Timestamp?)?.toDate();
+            final cleared =
+                ((m['clearedAt'] as Map?)?[uid] as Timestamp?)?.toDate();
+            final isCleared =
+                cleared != null && (lastAt == null || !lastAt.isAfter(cleared));
             return ChatRaw(
               id: d.id,
               otherUid: other,
-              lastMessage: m['lastMessage'] as String? ?? '',
-              lastMessageAt: (m['lastMessageAt'] as Timestamp?)?.toDate(),
+              lastMessage: isCleared ? '' : (m['lastMessage'] as String? ?? ''),
+              lastMessageAt: lastAt,
               unread: (unreadMap[uid] as num?)?.toInt() ?? 0,
             );
           }).toList();
         });
   }
 
-  /// Oldest first, newest last.
+  /// Oldest first, newest last. Messages before the user's "clear chat"
+  /// time are hidden (clearing is per user, the other person keeps theirs).
   Stream<List<Message>> messages(String chatId, String me) {
-    return _db
-        .collection('chats')
-        .doc(chatId)
+    final chatRef = _db.collection('chats').doc(chatId);
+    final query = chatRef
         .collection('messages')
         .orderBy('createdAt', descending: true)
-        .limit(100)
-        .snapshots()
-        .map((q) {
+        .limit(100);
+
+    late final StreamController<List<Message>> ctrl;
+    StreamSubscription<dynamic>? chatSub;
+    StreamSubscription<dynamic>? msgSub;
+    DateTime? cleared;
+    var all = <Message>[];
+    var loaded = false;
+
+    void emit() {
+      if (!loaded || ctrl.isClosed) return;
+      ctrl.add(
+        all.where((m) => cleared == null || m.time.isAfter(cleared!)).toList(),
+      );
+    }
+
+    ctrl = StreamController<List<Message>>(
+      onListen: () {
+        chatSub = chatRef.snapshots().listen((s) {
+          cleared = ((s.data()?['clearedAt'] as Map?)?[me] as Timestamp?)
+              ?.toDate();
+          emit();
+        }, onError: (_) {});
+        msgSub = query.snapshots().listen((q) {
           final list = q.docs.map((d) {
             final m = d.data();
             return Message(
@@ -156,8 +183,25 @@ class ChatRepository {
               video: m['video'] as bool? ?? false,
             );
           }).toList();
-          return list.reversed.toList();
-        });
+          all = list.reversed.toList();
+          loaded = true;
+          emit();
+        }, onError: ctrl.addError);
+      },
+      onCancel: () async {
+        await chatSub?.cancel();
+        await msgSub?.cancel();
+      },
+    );
+    return ctrl.stream;
+  }
+
+  /// "Clear chat" for this user only.
+  Future<void> clearHistory(String chatId, String me) {
+    return _db.collection('chats').doc(chatId).update({
+      'clearedAt.$me': FieldValue.serverTimestamp(),
+      'unread.$me': 0,
+    });
   }
 
   Future<void> sendText(String chatId, String me, String other, String text) {

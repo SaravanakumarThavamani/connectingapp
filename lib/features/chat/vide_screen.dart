@@ -1,3 +1,4 @@
+import 'package:connectingapp/const/color_constant.dart';
 import 'package:connectingapp/const/common_text_widget.dart';
 import 'package:connectingapp/const/size_constant.dart';
 import 'package:connectingapp/features/chat/call_launcher.dart';
@@ -152,7 +153,7 @@ class VideoCallScreen extends ConsumerWidget {
                   SizedBox(width: context.sw(14)),
                   CallButton(
                     icon: Icons.call_end_rounded,
-                    color: const Color(0xFFE24B4A),
+                    color: AppColors.danger,
                     size: 52,
                     onTap: n.hangUp,
                   ),

@@ -51,8 +51,10 @@ class VoiceCallScreen extends ConsumerWidget {
                         onTap: n.toggleMute,
                       ),
                       CallButton(
-                        icon: Icons.volume_up_rounded,
-                        label: 'Speaker',
+                        icon: s.headset && !s.speaker
+                            ? Icons.headphones_rounded
+                            : Icons.volume_up_rounded,
+                        label: s.headset && !s.speaker ? 'Headset' : 'Speaker',
                         active: s.speaker,
                         onTap: n.toggleSpeaker,
                       ),
@@ -61,7 +63,7 @@ class VoiceCallScreen extends ConsumerWidget {
                   SizedBox(height: context.sh(28)),
                   CallButton(
                     icon: Icons.call_end_rounded,
-                    color: const Color(0xFFE24B4A),
+                    color: AppColors.danger,
                     size: 68,
                     onTap: n.hangUp,
                   ),

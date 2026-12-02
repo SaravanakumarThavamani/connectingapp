@@ -17,15 +17,13 @@ class RegisterScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.bg,
+      backgroundColor: AppColors.surface,
       body: SingleChildScrollView(
         child: Column(
           children: [
             const _Header(),
-            Transform.translate(
-              offset: Offset(0, -context.sh(40)),
-              child: const _FormCard(),
-            ),
+            const _FormCard(),
+            SizedBox(height: context.sh(8)),
             const _LoginRow(),
             SizedBox(height: context.sh(24)),
           ],
@@ -43,93 +41,54 @@ class _Header extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       width: double.infinity,
-      height: context.sh(240),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [AppColors.primary, AppColors.primaryDark],
+      margin: EdgeInsets.only(bottom: context.sh(24)),
+      padding: EdgeInsets.fromLTRB(
+        context.sw(8),
+        MediaQuery.paddingOf(context).top + context.sh(8),
+        context.sw(24),
+        context.sh(30),
+      ),
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
+          colors: [AppColors.primaryDark, AppColors.primary],
         ),
         borderRadius: BorderRadius.only(
-          bottomLeft: Radius.circular(context.sw(40)),
-          bottomRight: Radius.circular(context.sw(40)),
+          bottomLeft: Radius.circular(32),
+          bottomRight: Radius.circular(32),
         ),
       ),
-      child: SafeArea(
-        child: Stack(
-          children: [
-            // Back button
-            Positioned(
-              left: context.sw(8),
-              top: context.sh(4),
-              child: IconButton(
-                onPressed: () => Navigator.maybePop(context),
-                icon: Icon(
-                  Icons.arrow_back_ios_new_rounded,
-                  size: context.sw(20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          IconButton(
+            onPressed: () => Navigator.maybePop(context),
+            icon: const Icon(Icons.arrow_back_rounded, color: Colors.white),
+          ),
+          Padding(
+            padding: EdgeInsets.only(left: context.sw(16), top: context.sh(8)),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const AppText(
+                  'Create your account',
+                  size: 30,
+                  weight: FontWeight.w700,
                   color: Colors.white,
+                  letterSpacing: -0.8,
                 ),
-              ),
+                SizedBox(height: context.sh(8)),
+                const AppText(
+                  'Join in a minute, then add friends to chat and call.',
+                  size: 15,
+                  color: Colors.white70,
+                  height: 1.4,
+                ),
+              ],
             ),
-            Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Stack(
-                    clipBehavior: Clip.none,
-                    children: [
-                      Container(
-                        padding: EdgeInsets.all(context.sw(16)),
-                        decoration: const BoxDecoration(
-                          color: Colors.white,
-                          shape: BoxShape.circle,
-                        ),
-                        child: Icon(
-                          Icons.person_add_alt_1_rounded,
-                          size: context.sw(36),
-                          color: AppColors.primary,
-                        ),
-                      ),
-                      Positioned(
-                        right: -context.sw(6),
-                        bottom: -context.sw(2),
-                        child: Container(
-                          padding: EdgeInsets.all(context.sw(7)),
-                          decoration: BoxDecoration(
-                            color: AppColors.accent,
-                            shape: BoxShape.circle,
-                            border: Border.all(color: Colors.white, width: 2),
-                          ),
-                          child: Icon(
-                            Icons.chat_bubble_rounded,
-                            size: context.sw(14),
-                            color: Colors.white,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  SizedBox(height: context.sh(12)),
-                  const AppText(
-                    'Join ChatCall',
-                    size: 26,
-                    weight: FontWeight.bold,
-                    color: Colors.white,
-                    align: TextAlign.center,
-                  ),
-                  SizedBox(height: context.sh(4)),
-                  const AppText(
-                    'Create your account in a minute',
-                    size: 13,
-                    color: Colors.white70,
-                    align: TextAlign.center,
-                  ),
-                  SizedBox(height: context.sh(30)),
-                ],
-              ),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -144,36 +103,11 @@ class _FormCard extends ConsumerWidget {
     final s = ref.watch(registerProvider);
     final n = ref.read(registerProvider.notifier);
 
-    return Container(
-      margin: EdgeInsets.symmetric(horizontal: context.sw(20)),
-      padding: EdgeInsets.all(context.sw(20)),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(context.sw(24)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.06),
-            blurRadius: 24,
-            offset: const Offset(0, 10),
-          ),
-        ],
-      ),
+    return Padding(
+      padding: EdgeInsets.symmetric(horizontal: context.sw(24)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const AppText(
-            'Create account',
-            size: 22,
-            weight: FontWeight.bold,
-            color: AppColors.text,
-          ),
-          SizedBox(height: context.sh(4)),
-          AppText(
-            'Sign up to start chatting and calling',
-            size: 13,
-            color: Colors.grey.shade600,
-          ),
-          SizedBox(height: context.sh(20)),
 
           AppTextFormField(
             label: 'Full name',
@@ -342,7 +276,7 @@ class _LoginRow extends StatelessWidget {
         AppText(
           'Already have an account?',
           size: 13,
-          color: Colors.grey.shade600,
+          color: AppColors.textSecondary,
         ),
         TextButton(
           onPressed: () => Navigator.maybePop(context),

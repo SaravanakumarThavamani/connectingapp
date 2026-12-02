@@ -16,11 +16,41 @@ class CallsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final me = ref.watch(uidProvider) ?? '';
-    final async = ref.watch(callsProvider);
+    final async = ref.watch(visibleCallsProvider);
 
     return Column(
       children: [
-        const TabHeader(title: 'Calls'),
+        TabHeader(
+          title: 'Calls',
+          trailing: IconButton(
+            tooltip: 'Clear call history',
+            icon: const Icon(Icons.delete_sweep_outlined),
+            onPressed: () async {
+              final calls = ref.read(visibleCallsProvider).asData?.value ?? [];
+              if (calls.isEmpty) return;
+              final ok = await showDialog<bool>(
+                context: context,
+                builder: (ctx) => AlertDialog(
+                  title: const Text('Clear call history?'),
+                  content: const Text('Your call log will be emptied.'),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(ctx, false),
+                      child: const Text('Cancel'),
+                    ),
+                    TextButton(
+                      onPressed: () => Navigator.pop(ctx, true),
+                      child: const Text('Clear'),
+                    ),
+                  ],
+                ),
+              );
+              if (ok == true) {
+                await clearCallHistory(ref.read(firestoreProvider), me, calls);
+              }
+            },
+          ),
+        ),
         Expanded(
           child: async.when(
             loading: () => const Center(child: CircularProgressIndicator()),
@@ -28,29 +58,28 @@ class CallsScreen extends ConsumerWidget {
               child: AppText(
                 'Could not load calls',
                 size: 14,
-                color: Colors.grey.shade600,
+                color: AppColors.textSecondary,
               ),
             ),
             data: (calls) {
               // hide calls that never really started because of an error
               if (calls.isEmpty) {
-                return Center(
-                  child: AppText(
-                    'No calls yet',
-                    size: 14,
-                    color: Colors.grey.shade600,
-                  ),
+                return const EmptyState(
+                  icon: Icons.call_outlined,
+                  title: 'No calls yet',
+                  hint: 'Voice and video calls you make or receive appear here.',
                 );
               }
-              return ListView.separated(
-                padding: EdgeInsets.symmetric(vertical: context.sh(8)),
-                itemCount: calls.length,
-                separatorBuilder: (_, __) => Divider(
-                  height: 1,
-                  indent: context.sw(76),
-                  color: Colors.grey.shade200,
+              return ColoredBox(
+                color: AppColors.surface,
+                child: ListView.separated(
+                  padding: EdgeInsets.symmetric(vertical: context.sh(4)),
+                  itemCount: calls.length,
+                  separatorBuilder: (_, __) =>
+                      Divider(indent: context.sw(80), endIndent: context.sw(16)),
+                  itemBuilder: (context, i) =>
+                      _CallTile(call: calls[i], me: me),
                 ),
-                itemBuilder: (context, i) => _CallTile(call: calls[i], me: me),
               );
             },
           ),
@@ -75,7 +104,7 @@ class _CallTile extends ConsumerWidget {
     final icon = outgoing
         ? Icons.call_made_rounded
         : (missed ? Icons.call_missed_rounded : Icons.call_received_rounded);
-    final color = missed ? const Color(0xFFE24B4A) : AppColors.accent;
+    final color = missed ? AppColors.danger : AppColors.accent;
 
     final detail = StringBuffer(call.video ? 'Video' : 'Voice');
     if (call.duration > 0) detail.write(' · ${formatDuration(call.duration)}');
@@ -87,12 +116,12 @@ class _CallTile extends ConsumerWidget {
         horizontal: context.sw(16),
         vertical: context.sh(2),
       ),
-      leading: Avatar(name: name),
+      leading: Avatar(name: name, size: 48),
       title: AppText(
         name,
         size: 15,
         weight: FontWeight.w600,
-        color: missed ? const Color(0xFFE24B4A) : AppColors.text,
+        color: missed ? AppColors.danger : AppColors.text,
         maxLines: 1,
       ),
       subtitle: Row(
@@ -103,7 +132,7 @@ class _CallTile extends ConsumerWidget {
             child: AppText(
               '$detail',
               size: 12,
-              color: Colors.grey.shade600,
+              color: AppColors.textSecondary,
               maxLines: 1,
             ),
           ),
@@ -116,7 +145,7 @@ class _CallTile extends ConsumerWidget {
             AppText(
               formatChatTime(call.createdAt!),
               size: 11,
-              color: Colors.grey.shade600,
+              color: AppColors.textSecondary,
             ),
           IconButton(
             icon: Icon(

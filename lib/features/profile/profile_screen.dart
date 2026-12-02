@@ -184,16 +184,16 @@ class ProfileScreen extends ConsumerWidget {
                         onPressed: () => _logout(context, ref),
                         icon: const Icon(
                           Icons.logout_rounded,
-                          color: Color(0xFFE24B4A),
+                          color: AppColors.danger,
                         ),
                         label: const AppText(
                           'Log out',
                           size: 15,
                           weight: FontWeight.w600,
-                          color: Color(0xFFE24B4A),
+                          color: AppColors.danger,
                         ),
                         style: OutlinedButton.styleFrom(
-                          side: const BorderSide(color: Color(0xFFE24B4A)),
+                          side: const BorderSide(color: AppColors.danger),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(context.sw(14)),
                           ),
@@ -229,7 +229,7 @@ class _InfoTile extends StatelessWidget {
         vertical: context.sh(10),
       ),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.bg,
         borderRadius: BorderRadius.circular(context.sw(14)),
       ),
       child: Row(
@@ -240,7 +240,7 @@ class _InfoTile extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                AppText(label, size: 11, color: Colors.grey.shade600),
+                AppText(label, size: 12, color: AppColors.textSecondary),
                 AppText(value, size: 15, color: AppColors.text),
               ],
             ),

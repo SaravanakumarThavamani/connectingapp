@@ -1,3 +1,4 @@
+import 'package:connectingapp/const/color_constant.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -160,7 +161,7 @@ class AppTextFormField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final base = borderColor ?? Colors.grey.shade300;
+    final base = borderColor ?? AppColors.outline;
     final focus = focusedBorderColor ?? Theme.of(context).colorScheme.primary;
 
     Widget? suffix = suffixIcon;
@@ -224,8 +225,8 @@ class AppTextFormField extends StatelessWidget {
         enabledBorder: _border(context, base),
         disabledBorder: _border(context, base),
         focusedBorder: _border(context, focus),
-        errorBorder: _border(context, Colors.red),
-        focusedErrorBorder: _border(context, Colors.red),
+        errorBorder: _border(context, AppColors.danger),
+        focusedErrorBorder: _border(context, AppColors.danger),
       ),
     );
   }

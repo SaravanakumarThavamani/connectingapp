@@ -3,7 +3,6 @@ import 'package:connectingapp/const/common_text_widget.dart';
 import 'package:connectingapp/const/size_constant.dart';
 import 'package:connectingapp/features/auth/login/login_notifier.dart';
 import 'package:connectingapp/features/auth/login/login_state.dart';
-import 'package:connectingapp/features/auth/phone/phone_otp_screen.dart';
 import 'package:connectingapp/features/auth/prompt_dialog.dart';
 import 'package:connectingapp/features/auth/signup/signup_screen.dart';
 import 'package:flutter/material.dart';
@@ -19,15 +18,13 @@ class LoginScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return Scaffold(
-      backgroundColor: AppColors.bg,
+      backgroundColor: AppColors.surface,
       body: SingleChildScrollView(
         child: Column(
           children: [
             _Header(),
-            Transform.translate(
-              offset: Offset(0, -context.sh(40)),
-              child: const _FormCard(),
-            ),
+            const _FormCard(),
+            SizedBox(height: context.sh(8)),
             const _SignupRow(),
             SizedBox(height: context.sh(24)),
           ],
@@ -43,74 +40,68 @@ class _Header extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       width: double.infinity,
-      height: context.sh(300),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [AppColors.primary, AppColors.primaryDark],
+      margin: EdgeInsets.only(bottom: context.sh(24)),
+      padding: EdgeInsets.fromLTRB(
+        context.sw(24),
+        MediaQuery.paddingOf(context).top + context.sh(36),
+        context.sw(24),
+        context.sh(36),
+      ),
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
+          colors: [AppColors.primaryDark, AppColors.primary],
         ),
         borderRadius: BorderRadius.only(
-          bottomLeft: Radius.circular(context.sw(40)),
-          bottomRight: Radius.circular(context.sw(40)),
+          bottomLeft: Radius.circular(32),
+          bottomRight: Radius.circular(32),
         ),
       ),
-      child: SafeArea(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Container(
-                  padding: EdgeInsets.all(context.sw(20)),
-                  decoration: const BoxDecoration(
-                    color: Colors.white,
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(
-                    Icons.chat_bubble_rounded,
-                    size: context.sw(44),
-                    color: AppColors.primary,
-                  ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: context.sw(46),
+                height: context.sw(46),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(context.sw(14)),
                 ),
-                Positioned(
-                  right: -context.sw(6),
-                  bottom: -context.sw(2),
-                  child: Container(
-                    padding: EdgeInsets.all(context.sw(8)),
-                    decoration: BoxDecoration(
-                      color: AppColors.accent,
-                      shape: BoxShape.circle,
-                      border: Border.all(color: Colors.white, width: 2),
-                    ),
-                    child: Icon(
-                      Icons.call_rounded,
-                      size: context.sw(16),
-                      color: Colors.white,
-                    ),
-                  ),
+                child: Icon(
+                  Icons.forum_rounded,
+                  size: context.sw(25),
+                  color: Colors.white,
                 ),
-              ],
-            ),
-            SizedBox(height: context.sh(16)),
-            const AppText(
-              'ChatCall',
-              size: 28,
-              weight: FontWeight.bold,
-              color: Colors.white,
-              align: TextAlign.center,
-            ),
-            SizedBox(height: context.sh(4)),
-            const AppText(
-              'Chat & call your people, free',
-              size: 13,
-              color: Colors.white70,
-              align: TextAlign.center,
-            ),
-            SizedBox(height: context.sh(30)),
-          ],
-        ),
+              ),
+              SizedBox(width: context.sw(12)),
+              const AppText(
+                'ChatCall',
+                size: 20,
+                weight: FontWeight.w700,
+                color: Colors.white,
+                letterSpacing: -0.3,
+              ),
+            ],
+          ),
+          SizedBox(height: context.sh(32)),
+          const AppText(
+            'Welcome back',
+            size: 30,
+            weight: FontWeight.w700,
+            color: Colors.white,
+            letterSpacing: -0.8,
+          ),
+          SizedBox(height: context.sh(8)),
+          const AppText(
+            'Sign in to chat and call your friends.',
+            size: 15,
+            color: Colors.white70,
+            height: 1.4,
+          ),
+        ],
       ),
     );
   }
@@ -125,36 +116,16 @@ class _FormCard extends ConsumerWidget {
     final s = ref.watch(loginProvider);
     final n = ref.read(loginProvider.notifier);
 
-    return Container(
-      margin: EdgeInsets.symmetric(horizontal: context.sw(20)),
-      padding: EdgeInsets.all(context.sw(20)),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(context.sw(24)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.06),
-            blurRadius: 24,
-            offset: const Offset(0, 10),
-          ),
-        ],
-      ),
+    return Padding(
+      padding: EdgeInsets.symmetric(horizontal: context.sw(24)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const AppText(
-            'Welcome Back',
-            size: 22,
-            weight: FontWeight.bold,
-            color: AppColors.text,
-          ),
-          SizedBox(height: context.sh(4)),
-          AppText('Log in to continue', size: 13, color: Colors.grey.shade600),
-          SizedBox(height: context.sh(20)),
-
           // Email
           AppTextFormField(
             label: 'Email',
+            fillColor: AppColors.surface,
+            borderColor: AppColors.outline,
             hint: 'you@example.com',
             prefixIconData: Icons.email_outlined,
             keyboardType: TextInputType.emailAddress,
@@ -167,6 +138,8 @@ class _FormCard extends ConsumerWidget {
           // Password
           AppTextFormField(
             label: 'Password',
+            fillColor: AppColors.surface,
+            borderColor: AppColors.outline,
             hint: '••••••',
             prefixIconData: Icons.lock_outline,
             obscureText: s.obscure,
@@ -239,7 +212,7 @@ class _FormCard extends ConsumerWidget {
                       ),
                     )
                   : const AppText(
-                      'Log In',
+                      'Sign in',
                       size: 16,
                       weight: FontWeight.w600,
                       color: Colors.white,
@@ -270,22 +243,22 @@ class _FormCard extends ConsumerWidget {
             children: [
               Expanded(
                 child: _SocialButton(
-                  label: 'Google',
+                  label: 'Continue with Google',
                   icon: Icons.g_mobiledata_rounded,
                   onTap: s.loading ? null : () => _google(context, ref),
                 ),
               ),
               SizedBox(width: context.sw(12)),
-              Expanded(
-                child: _SocialButton(
-                  label: 'Phone OTP',
-                  icon: Icons.sms_outlined,
-                  onTap: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => const PhoneOtpScreen()),
-                  ),
-                ),
-              ),
+              // Expanded(
+              //   child: _SocialButton(
+              //     label: 'Phone OTP',
+              //     icon: Icons.sms_outlined,
+              //     onTap: () => Navigator.push(
+              //       context,
+              //       MaterialPageRoute(builder: (_) => const PhoneOtpScreen()),
+              //     ),
+              //   ),
+              // ),
             ],
           ),
         ],
@@ -321,7 +294,12 @@ class _FormCard extends ConsumerWidget {
     if (ok) {
       _done(context, ref);
     } else {
-      _showError(context, ref.read(loginProvider).error);
+      _showError(
+        context,
+        ref.read(loginProvider).error ??
+            'Google sign-in was cancelled. If you did not cancel it, the app '
+                'still needs its SHA-1 added in Firebase (see SETUP).',
+      );
     }
   }
 
@@ -350,7 +328,7 @@ class _SocialButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return OutlinedButton.icon(
       onPressed: onTap,
-      icon: Icon(icon, size: context.sw(24), color: AppColors.text),
+      icon: Icon(icon, size: context.sw(26), color: const Color(0xFF4285F4)),
       label: AppText(
         label,
         size: 13,
@@ -359,7 +337,7 @@ class _SocialButton extends StatelessWidget {
       ),
       style: OutlinedButton.styleFrom(
         padding: EdgeInsets.symmetric(vertical: context.sh(12)),
-        side: BorderSide(color: Colors.grey.shade300),
+        side: const BorderSide(color: AppColors.outline),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(context.sw(12)),
         ),
@@ -377,11 +355,7 @@ class _SignupRow extends StatelessWidget {
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        AppText(
-          "Don't have an account?",
-          size: 13,
-          color: Colors.grey.shade600,
-        ),
+        AppText("New to ChatCall?", size: 13, color: AppColors.textSecondary),
         TextButton(
           onPressed: () {
             Navigator.push(
@@ -390,7 +364,7 @@ class _SignupRow extends StatelessWidget {
             );
           },
           child: const AppText(
-            'Sign Up',
+            'Create one',
             size: 13,
             weight: FontWeight.bold,
             color: AppColors.primary,

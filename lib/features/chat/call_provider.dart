@@ -4,6 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:connectingapp/core/providers.dart';
 import 'package:connectingapp/core/user_repository.dart';
 import 'package:connectingapp/features/chat/chat_provider.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 
@@ -26,6 +27,7 @@ class CallInfo {
   final Map<String, dynamic>? offer;
   final DateTime? createdAt;
   final int duration;
+  final List<String> hiddenFor;
 
   const CallInfo({
     required this.id,
@@ -39,6 +41,7 @@ class CallInfo {
     required this.offer,
     required this.createdAt,
     required this.duration,
+    this.hiddenFor = const [],
   });
 
   factory CallInfo.fromDoc(DocumentSnapshot<Map<String, dynamic>> d) {
@@ -57,6 +60,7 @@ class CallInfo {
           : Map<String, dynamic>.from(m['offer'] as Map),
       createdAt: (m['createdAt'] as Timestamp?)?.toDate(),
       duration: (m['duration'] as num?)?.toInt() ?? 0,
+      hiddenFor: List<String>.from(m['hiddenFor'] ?? const []),
     );
   }
 
@@ -83,6 +87,32 @@ final callsProvider = StreamProvider<List<CallInfo>>((ref) {
         return list;
       });
 });
+
+/// Call log as shown in the Calls tab: calls the user cleared are hidden.
+final visibleCallsProvider = Provider<AsyncValue<List<CallInfo>>>((ref) {
+  final uid = ref.watch(uidProvider);
+  return ref
+      .watch(callsProvider)
+      .whenData((l) => l.where((c) => !c.hiddenFor.contains(uid)).toList());
+});
+
+/// Clears the call log for this user only (the other person keeps theirs).
+Future<void> clearCallHistory(
+  FirebaseFirestore db,
+  String uid,
+  List<CallInfo> calls,
+) async {
+  final batch = db.batch();
+  var n = 0;
+  for (final c in calls) {
+    if (c.status == 'ringing') continue; // never hide a live call
+    batch.update(db.collection('calls').doc(c.id), {
+      'hiddenFor': FieldValue.arrayUnion([uid]),
+    });
+    if (++n >= 450) break; // batch limit is 500
+  }
+  if (n > 0) await batch.commit();
+}
 
 /// A fresh call that is ringing for me right now, or null.
 final incomingCallProvider = Provider<CallInfo?>((ref) {
@@ -115,6 +145,7 @@ class CallState {
   final bool camOn;
   final bool frontCam;
   final bool video;
+  final bool headset; // wired / bluetooth headset connected
   final String? error;
 
   const CallState({
@@ -125,6 +156,7 @@ class CallState {
     this.camOn = true,
     this.frontCam = true,
     this.video = false,
+    this.headset = false,
     this.error,
   });
 
@@ -136,6 +168,7 @@ class CallState {
     bool? camOn,
     bool? frontCam,
     bool? video,
+    bool? headset,
     String? error,
   }) {
     return CallState(
@@ -146,6 +179,7 @@ class CallState {
       camOn: camOn ?? this.camOn,
       frontCam: frontCam ?? this.frontCam,
       video: video ?? this.video,
+      headset: headset ?? this.headset,
       error: error ?? this.error,
     );
   }
@@ -197,6 +231,8 @@ class CallNotifier extends Notifier<CallState> {
   bool _answerApplied = false;
   bool _remoteSet = false;
   bool _wasConnected = false;
+  bool _speakerForced = false; // user pressed Speaker while on a headset
+  String? _headsetId;
   String? _chatId;
   String? _otherUid;
   final List<RTCIceCandidate> _pending = [];
@@ -358,8 +394,50 @@ class CallNotifier extends Notifier<CallState> {
       'video': video ? {'facingMode': 'user'} : false,
     });
     localRenderer.srcObject = _local;
+    _speakerForced = false;
     try {
       await Helper.setSpeakerphoneOn(video);
+    } catch (_) {}
+    // Follow headphones / bluetooth being plugged in or removed mid-call.
+    navigator.mediaDevices.ondevicechange = (_) => _routeAudio(beep: true);
+    await _routeAudio();
+  }
+
+  static bool _isHeadset(MediaDeviceInfo d) {
+    final k = '${d.deviceId} ${d.label}'.toLowerCase();
+    return k.contains('bluetooth') ||
+        k.contains('headset') ||
+        k.contains('headphone') ||
+        k.contains('wired');
+  }
+
+  /// Sends call audio to a connected headset (wired or bluetooth) and back to
+  /// earpiece / speaker when it is removed.
+  Future<void> _routeAudio({bool beep = false}) async {
+    if (!_alive || _finished) return;
+    try {
+      final devices = await navigator.mediaDevices.enumerateDevices();
+      MediaDeviceInfo? headset;
+      for (final d in devices) {
+        if (d.kind == 'audiooutput' && _isHeadset(d)) {
+          headset = d;
+          break;
+        }
+      }
+      final has = headset != null;
+      final changed = has != state.headset;
+      _headsetId = headset?.deviceId;
+      if (has && !_speakerForced) {
+        await Helper.selectAudioOutput(headset.deviceId);
+        _emit(state.copyWith(headset: true, speaker: false));
+      } else if (!has) {
+        _speakerForced = false;
+        await Helper.setSpeakerphoneOn(state.video);
+        _emit(state.copyWith(headset: false, speaker: state.video));
+      } else {
+        _emit(state.copyWith(headset: true));
+      }
+      if (beep && changed) SystemSound.play(SystemSoundType.click);
     } catch (_) {}
   }
 
@@ -543,6 +621,9 @@ class CallNotifier extends Notifier<CallState> {
   }
 
   Future<void> _teardown() async {
+    try {
+      navigator.mediaDevices.ondevicechange = null;
+    } catch (_) {}
     _timer?.cancel();
     _ringTimeout?.cancel();
     await _callSub?.cancel();
@@ -583,9 +664,18 @@ class CallNotifier extends Notifier<CallState> {
     _emit(state.copyWith(muted: muted));
   }
 
-  void toggleSpeaker() {
+  Future<void> toggleSpeaker() async {
     final on = !state.speaker;
-    Helper.setSpeakerphoneOn(on);
+    _speakerForced = on;
+    try {
+      if (on) {
+        await Helper.setSpeakerphoneOn(true);
+      } else if (state.headset && _headsetId != null) {
+        await Helper.selectAudioOutput(_headsetId!); // back to the headset
+      } else {
+        await Helper.setSpeakerphoneOn(false);
+      }
+    } catch (_) {}
     _emit(state.copyWith(speaker: on));
   }
 
