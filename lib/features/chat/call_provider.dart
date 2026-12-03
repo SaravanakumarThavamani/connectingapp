@@ -28,6 +28,16 @@ class CallInfo {
   final DateTime? createdAt;
   final int duration;
   final List<String> hiddenFor;
+  // group calls
+  final bool isGroup;
+  final String groupName;
+  final List<String> members;
+  final List<String> joined;
+  final List<String> everJoined;
+  final List<String> declined;
+  final Map<String, String> memberNames;
+  final Map<String, DateTime> invites; // people added mid-call: uid -> when
+  final String? transferFrom; // 1-to-1 call this group call grew out of
 
   const CallInfo({
     required this.id,
@@ -42,6 +52,15 @@ class CallInfo {
     required this.createdAt,
     required this.duration,
     this.hiddenFor = const [],
+    this.isGroup = false,
+    this.groupName = '',
+    this.members = const [],
+    this.joined = const [],
+    this.everJoined = const [],
+    this.declined = const [],
+    this.memberNames = const {},
+    this.invites = const {},
+    this.transferFrom,
   });
 
   factory CallInfo.fromDoc(DocumentSnapshot<Map<String, dynamic>> d) {
@@ -61,11 +80,31 @@ class CallInfo {
       createdAt: (m['createdAt'] as Timestamp?)?.toDate(),
       duration: (m['duration'] as num?)?.toInt() ?? 0,
       hiddenFor: List<String>.from(m['hiddenFor'] ?? const []),
+      isGroup: m['isGroup'] as bool? ?? false,
+      groupName: m['groupName'] as String? ?? '',
+      members: List<String>.from(m['members'] ?? const []),
+      joined: List<String>.from(m['joined'] ?? const []),
+      everJoined: List<String>.from(m['everJoined'] ?? const []),
+      declined: List<String>.from(m['declined'] ?? const []),
+      memberNames: {
+        for (final e in ((m['memberNames'] as Map?) ?? const {}).entries)
+          e.key as String: e.value as String? ?? '',
+      },
+      invites: {
+        for (final e in ((m['invites'] as Map?) ?? const {}).entries)
+          if (e.value is Timestamp)
+            e.key as String: (e.value as Timestamp).toDate(),
+      },
+      transferFrom: m['transferFrom'] as String?,
     );
   }
 
   bool isOutgoing(String me) => callerId == me;
-  String otherName(String me) => isOutgoing(me) ? calleeName : callerName;
+  String otherName(String me) {
+    if (isGroup) return groupName.isEmpty ? 'Group call' : groupName;
+    return isOutgoing(me) ? calleeName : callerName;
+  }
+
   String otherUid(String me) => isOutgoing(me) ? calleeId : callerId;
 }
 
@@ -121,13 +160,25 @@ final incomingCallProvider = Provider<CallInfo?>((ref) {
   if (uid == null || calls == null) return null;
   final now = DateTime.now();
   for (final c in calls) {
-    final created = c.createdAt;
-    if (c.calleeId == uid &&
-        c.status == 'ringing' &&
-        created != null &&
-        now.difference(created).inSeconds < 45) {
-      return c;
+    if (c.status != 'ringing') continue;
+    final DateTime? since;
+    if (c.isGroup) {
+      if (c.callerId == uid ||
+          !c.members.contains(uid) ||
+          c.declined.contains(uid) ||
+          c.joined.contains(uid) ||
+          c.everJoined.contains(uid)) {
+        continue;
+      }
+      // People added in the middle of a call ring from the moment they were
+      // added, not from when the call started.
+      since = c.invites[uid] ?? c.createdAt;
+    } else {
+      if (c.calleeId != uid) continue;
+      since = c.createdAt;
     }
+    if (since == null || now.difference(since).inSeconds >= 45) continue;
+    return c;
   }
   return null;
 });
@@ -235,7 +286,14 @@ class CallNotifier extends Notifier<CallState> {
   String? _headsetId;
   String? _chatId;
   String? _otherUid;
+  String _otherName = '';
+  String? _callId;
   final List<RTCIceCandidate> _pending = [];
+
+  /// Id of the latest 1-to-1 call (kept after it ends until the next call).
+  String? get lastCallId => _callId;
+  String? get otherUid => _otherUid;
+  String get otherName => _otherName;
 
   static const _iceConfig = {
     'iceServers': [
@@ -279,6 +337,7 @@ class CallNotifier extends Notifier<CallState> {
     _wasConnected = false;
     _chatId = chat.id;
     _otherUid = chat.otherUid;
+    _otherName = chat.name;
     _emit(
       CallState(
         phase: CallPhase.calling,
@@ -291,6 +350,7 @@ class CallNotifier extends Notifier<CallState> {
     try {
       await _prepareMedia(video);
       _doc = _db.collection('calls').doc();
+      _callId = _doc!.id;
       await _createPeerConnection(
         myCandidates: 'callerCandidates',
         theirCandidates: 'calleeCandidates',
@@ -341,6 +401,8 @@ class CallNotifier extends Notifier<CallState> {
     _wasConnected = false;
     _chatId = call.chatId;
     _otherUid = call.callerId;
+    _otherName = call.callerName;
+    _callId = call.id;
     _doc = _db.collection('calls').doc(call.id);
     _emit(
       CallState(
@@ -563,7 +625,19 @@ class CallNotifier extends Notifier<CallState> {
     }
   }
 
-  Future<void> _finish({required String reason, String? setStatus}) async {
+  /// Closes this 1-to-1 call without telling the other person it ended, because
+  /// the call is being moved into a group call. The screen is replaced by the
+  /// group call screen, so no "ended" state is shown.
+  Future<void> endForTransfer() async {
+    if (_finished) return;
+    await _finish(reason: 'ended', silent: true);
+  }
+
+  Future<void> _finish({
+    required String reason,
+    String? setStatus,
+    bool silent = false,
+  }) async {
     if (_finished) return;
     _finished = true;
 
@@ -604,7 +678,7 @@ class CallNotifier extends Notifier<CallState> {
     }
 
     await _teardown();
-    _emit(state.copyWith(phase: CallPhase.ended));
+    _emit(silent ? const CallState() : state.copyWith(phase: CallPhase.ended));
   }
 
   String _logText(String reason, bool wasConnected, int secs, bool video) {

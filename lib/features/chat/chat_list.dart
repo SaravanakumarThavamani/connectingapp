@@ -28,21 +28,26 @@ class _Header extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final chats = ref.watch(chatListProvider);
+    final unread = chats.fold<int>(0, (sum, c) => sum + c.unread);
+    final subtitle = chats.isEmpty
+        ? 'Start a conversation'
+        : unread > 0
+        ? '$unread unread message${unread == 1 ? '' : 's'}'
+        : 'All caught up';
+
     return TabHeader(
       title: 'Chats',
+      subtitle: subtitle,
       onSearch: ref.read(chatSearchProvider.notifier).set,
       searchHint: 'Search chats',
-      trailing: IconButton(
+      trailing: HeaderIconButton(
         tooltip: 'New chat',
+        icon: Icons.edit_square,
         onPressed: () => Navigator.push(
           context,
           MaterialPageRoute(builder: (_) => const ContactsScreen(picker: true)),
         ),
-        style: IconButton.styleFrom(
-          backgroundColor: AppColors.primarySoft,
-          foregroundColor: AppColors.primary,
-        ),
-        icon: const Icon(Icons.edit_square),
       ),
     );
   }
@@ -67,15 +72,16 @@ class _ChatList extends ConsumerWidget {
       );
     }
 
-    return ColoredBox(
-      color: AppColors.surface,
-      child: ListView.separated(
-        padding: EdgeInsets.symmetric(vertical: context.sh(4)),
-        itemCount: chats.length,
-        separatorBuilder: (_, __) =>
-            Divider(indent: context.sw(80), endIndent: context.sw(16)),
-        itemBuilder: (context, i) => _ChatTile(chat: chats[i]),
+    return ListView.separated(
+      padding: EdgeInsets.fromLTRB(
+        context.sw(12),
+        context.sh(12),
+        context.sw(12),
+        context.sh(8),
       ),
+      itemCount: chats.length,
+      separatorBuilder: (_, __) => const SizedBox.shrink(),
+      itemBuilder: (context, i) => _ChatTile(chat: chats[i]),
     );
   }
 }
@@ -87,7 +93,8 @@ class _ChatTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final unread = chat.unread > 0;
-    return InkWell(
+    return ListCard(
+      child: InkWell(
       onTap: () => Navigator.push(
         context,
         MaterialPageRoute(builder: (_) => ChatScreen(chat: chat)),
@@ -159,6 +166,6 @@ class _ChatTile extends StatelessWidget {
           ],
         ),
       ),
-    );
+    ));
   }
 }

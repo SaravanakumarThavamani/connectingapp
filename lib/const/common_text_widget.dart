@@ -155,8 +155,11 @@ class AppTextFormField extends StatelessWidget {
   });
 
   OutlineInputBorder _border(BuildContext c, Color color) => OutlineInputBorder(
-    borderRadius: BorderRadius.circular(_sw(c, borderRadius ?? 12)),
-    borderSide: BorderSide(color: color, width: 1),
+    borderRadius: BorderRadius.circular(_sw(c, borderRadius ?? 14)),
+    borderSide: BorderSide(
+      color: color,
+      width: color == AppColors.primary ? 1.6 : 1,
+    ),
   );
 
   @override
@@ -179,6 +182,7 @@ class AppTextFormField extends StatelessWidget {
       obscureText: obscureText,
       readOnly: readOnly,
       enabled: enabled,
+
       autofocus: autofocus,
       maxLines: obscureText ? 1 : (maxLines ?? 1),
       minLines: minLines,
@@ -201,13 +205,13 @@ class AppTextFormField extends StatelessWidget {
         hintText: hint,
         errorText: errorText,
         helperText: helperText,
-        counterText: counterText,
+        counterText: '',
         hintStyle: TextStyle(
           fontSize: _sp(context, fontSize ?? 14),
           color: hintColor,
         ),
         filled: filled,
-        fillColor: fillColor ?? Colors.white,
+        fillColor: fillColor ?? AppColors.surface,
         isDense: true,
         contentPadding:
             contentPadding ??

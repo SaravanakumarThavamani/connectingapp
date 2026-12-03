@@ -9,7 +9,6 @@ class RegisterNotifier extends Notifier<RegisterState> {
 
   void setName(String v) => state = state.copyWith(name: v);
   void setEmail(String v) => state = state.copyWith(email: v);
-  void setPhone(String v) => state = state.copyWith(phone: v);
   void setPassword(String v) => state = state.copyWith(password: v);
   void setConfirm(String v) => state = state.copyWith(confirmPassword: v);
   void toggleObscure() => state = state.copyWith(obscure: !state.obscure);
@@ -21,14 +20,11 @@ class RegisterNotifier extends Notifier<RegisterState> {
   Future<bool> register() async {
     state = state.copyWith(clearErrors: true);
 
-    String? nameErr, emailErr, phoneErr, passErr, confirmErr, agreeErr;
+    String? nameErr, emailErr, passErr, confirmErr, agreeErr;
 
     if (state.name.trim().length < 2) nameErr = 'Enter your full name';
     if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(state.email.trim())) {
       emailErr = 'Enter a valid email';
-    }
-    if (!RegExp(r'^\+?[0-9]{10,14}$').hasMatch(state.phone.trim())) {
-      phoneErr = 'Enter a valid phone number';
     }
     if (state.password.length < 6) {
       passErr = 'Password must be at least 6 characters';
@@ -41,7 +37,6 @@ class RegisterNotifier extends Notifier<RegisterState> {
     final hasError = [
       nameErr,
       emailErr,
-      phoneErr,
       passErr,
       confirmErr,
       agreeErr,
@@ -50,7 +45,6 @@ class RegisterNotifier extends Notifier<RegisterState> {
       state = state.copyWith(
         nameError: nameErr,
         emailError: emailErr,
-        phoneError: phoneErr,
         passwordError: passErr,
         confirmError: confirmErr,
         agreeError: agreeErr,
@@ -65,7 +59,6 @@ class RegisterNotifier extends Notifier<RegisterState> {
           .register(
             name: state.name,
             email: state.email,
-            phone: state.phone,
             password: state.password,
           );
       state = state.copyWith(loading: false);

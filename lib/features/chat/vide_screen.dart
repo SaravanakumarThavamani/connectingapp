@@ -4,6 +4,7 @@ import 'package:connectingapp/const/size_constant.dart';
 import 'package:connectingapp/features/chat/call_launcher.dart';
 import 'package:connectingapp/features/chat/call_provider.dart';
 import 'package:connectingapp/features/chat/chat_widget.dart';
+import 'package:connectingapp/features/chat/group_call_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
@@ -75,6 +76,26 @@ class VideoCallScreen extends ConsumerWidget {
                           color: Colors.white,
                         ),
                         AppText(s.statusText, size: 13, color: Colors.white70),
+                        if (s.headset)
+                          Padding(
+                            padding: EdgeInsets.only(top: context.sh(4)),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  Icons.headphones_rounded,
+                                  size: 14,
+                                  color: Colors.white,
+                                ),
+                                SizedBox(width: context.sw(4)),
+                                const AppText(
+                                  'Headset connected',
+                                  size: 12,
+                                  color: Colors.white,
+                                ),
+                              ],
+                            ),
+                          ),
                       ],
                     ),
                     IconButton(
@@ -145,11 +166,21 @@ class VideoCallScreen extends ConsumerWidget {
                   ),
                   SizedBox(width: context.sw(14)),
                   CallButton(
-                    icon: Icons.volume_up_rounded,
+                    icon: s.headset && !s.speaker
+                        ? Icons.headphones_rounded
+                        : Icons.volume_up_rounded,
                     active: s.speaker,
                     size: 52,
                     onTap: n.toggleSpeaker,
                   ),
+                  if (s.phase == CallPhase.connected) ...[
+                    SizedBox(width: context.sw(14)),
+                    CallButton(
+                      icon: Icons.person_add_alt_1_rounded,
+                      size: 52,
+                      onTap: () => addPeopleToOneToOne(context, ref),
+                    ),
+                  ],
                   SizedBox(width: context.sw(14)),
                   CallButton(
                     icon: Icons.call_end_rounded,

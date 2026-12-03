@@ -1,5 +1,6 @@
 import 'package:connectingapp/core/providers.dart';
 import 'package:connectingapp/core/push_service.dart';
+import 'package:connectingapp/core/session_store.dart';
 import 'package:connectingapp/core/user_repository.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -13,9 +14,18 @@ class AuthRepository {
 
   User? get currentUser => _auth.currentUser;
 
-  Future<void> signIn(String email, String password) async {
+  Future<void> signIn(
+    String email,
+    String password, {
+    bool remember = true,
+  }) async {
     final cred = await _auth.signInWithEmailAndPassword(
       email: email.trim(),
+      password: password,
+    );
+    await SessionStore.saveEmailLogin(
+      remember: remember,
+      email: email,
       password: password,
     );
     await _users.ensureProfile(cred.user!);
@@ -24,7 +34,6 @@ class AuthRepository {
   Future<void> register({
     required String name,
     required String email,
-    required String phone,
     required String password,
   }) async {
     final cred = await _auth.createUserWithEmailAndPassword(
@@ -32,8 +41,9 @@ class AuthRepository {
       password: password,
     );
     final user = cred.user!;
+    await SessionStore.markKeepSignedIn();
     await user.updateDisplayName(name.trim());
-    await _users.ensureProfile(user, name: name.trim(), phone: phone.trim());
+    await _users.ensureProfile(user, name: name.trim());
   }
 
   /// Returns false when the user cancelled the Google picker.
@@ -67,8 +77,27 @@ class AuthRepository {
 
   Future<bool> _finishGoogle(AuthCredential cred) async {
     final result = await _auth.signInWithCredential(cred);
+    await SessionStore.markKeepSignedIn();
     await _users.ensureProfile(result.user!);
     return true;
+  }
+
+  /// Changes the password of the signed-in email/password account. Firebase
+  /// requires the current password again (re-authentication) first.
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    final user = _auth.currentUser;
+    final email = user?.email;
+    if (user == null || email == null || email.isEmpty) {
+      throw StateError('no-password-account');
+    }
+    await user.reauthenticateWithCredential(
+      EmailAuthProvider.credential(email: email, password: currentPassword),
+    );
+    await user.updatePassword(newPassword);
+    await SessionStore.updateSavedPassword(newPassword);
   }
 
   Future<void> sendPasswordReset(String email) =>
@@ -88,7 +117,8 @@ class AuthRepository {
         // Android instant verification / auto-retrieval.
         try {
           final r = await _auth.signInWithCredential(cred);
-          await _users.ensureProfile(r.user!, phone: phone);
+          await SessionStore.markKeepSignedIn();
+          await _users.ensureProfile(r.user!);
           onAutoSignedIn();
         } catch (e) {
           onError(message(e));
@@ -110,7 +140,8 @@ class AuthRepository {
       smsCode: code.trim(),
     );
     final result = await _auth.signInWithCredential(cred);
-    await _users.ensureProfile(result.user!, phone: phone);
+    await SessionStore.markKeepSignedIn();
+    await _users.ensureProfile(result.user!);
   }
 
   Future<void> signOut() async {

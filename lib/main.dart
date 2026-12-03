@@ -1,6 +1,9 @@
 import 'package:connectingapp/const/app_theme.dart';
+import 'package:connectingapp/core/auth_repository.dart';
 import 'package:connectingapp/core/firebase_options.dart';
+import 'package:connectingapp/core/session_store.dart';
 import 'package:connectingapp/features/auth/auth_gate.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,7 +13,20 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
-  runApp(const ProviderScope(child: MyApp()));
+
+  final container = ProviderContainer();
+
+  // "Remember me" was off at the last sign-in: do not restore that session.
+  if (FirebaseAuth.instance.currentUser != null &&
+      !await SessionStore.keepSignedIn()) {
+    try {
+      await container.read(authRepositoryProvider).signOut();
+    } catch (_) {
+      await FirebaseAuth.instance.signOut();
+    }
+  }
+
+  runApp(UncontrolledProviderScope(container: container, child: const MyApp()));
 }
 
 class MyApp extends StatelessWidget {

@@ -12,7 +12,7 @@ class LoginState {
     this.email = '',
     this.password = '',
     this.obscure = true,
-    this.remember = false,
+    this.remember = true,
     this.loading = false,
     this.emailError,
     this.passwordError,

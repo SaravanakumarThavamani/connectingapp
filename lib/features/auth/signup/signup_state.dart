@@ -2,7 +2,6 @@
 class RegisterState {
   final String name;
   final String email;
-  final String phone;
   final String password;
   final String confirmPassword;
   final bool obscure;
@@ -11,7 +10,6 @@ class RegisterState {
   final bool loading;
   final String? nameError;
   final String? emailError;
-  final String? phoneError;
   final String? passwordError;
   final String? confirmError;
   final String? agreeError;
@@ -20,7 +18,6 @@ class RegisterState {
   const RegisterState({
     this.name = '',
     this.email = '',
-    this.phone = '',
     this.password = '',
     this.confirmPassword = '',
     this.obscure = true,
@@ -29,7 +26,6 @@ class RegisterState {
     this.loading = false,
     this.nameError,
     this.emailError,
-    this.phoneError,
     this.passwordError,
     this.confirmError,
     this.agreeError,
@@ -39,7 +35,6 @@ class RegisterState {
   RegisterState copyWith({
     String? name,
     String? email,
-    String? phone,
     String? password,
     String? confirmPassword,
     bool? obscure,
@@ -48,7 +43,6 @@ class RegisterState {
     bool? loading,
     String? nameError,
     String? emailError,
-    String? phoneError,
     String? passwordError,
     String? confirmError,
     String? agreeError,
@@ -58,7 +52,6 @@ class RegisterState {
     return RegisterState(
       name: name ?? this.name,
       email: email ?? this.email,
-      phone: phone ?? this.phone,
       password: password ?? this.password,
       confirmPassword: confirmPassword ?? this.confirmPassword,
       obscure: obscure ?? this.obscure,
@@ -67,7 +60,6 @@ class RegisterState {
       loading: loading ?? this.loading,
       nameError: clearErrors ? null : (nameError ?? this.nameError),
       emailError: clearErrors ? null : (emailError ?? this.emailError),
-      phoneError: clearErrors ? null : (phoneError ?? this.phoneError),
       passwordError: clearErrors ? null : (passwordError ?? this.passwordError),
       confirmError: clearErrors ? null : (confirmError ?? this.confirmError),
       agreeError: clearErrors ? null : (agreeError ?? this.agreeError),

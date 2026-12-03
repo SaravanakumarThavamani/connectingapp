@@ -11,6 +11,7 @@ class AppColors {
   // Semantic
   static const accent = Color(0xFF1FA971); // online / accept
   static const danger = Color(0xFFD64545); // decline / missed / destructive
+  static const warning = Color(0xFFE59A1F);
 
   // Surfaces
   static const bg = Color(0xFFF4F6F8);
@@ -22,4 +23,20 @@ class AppColors {
   static const text = Color(0xFF0F1B2D);
   static const textSecondary = Color(0xFF586577);
   static const hint = Color(0xFF8792A2);
+
+  // Brand gradient used on headers and primary buttons
+  static const gradient = LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: [primaryDark, primary],
+  );
+}
+
+class AppShadows {
+  static const card = <BoxShadow>[
+    BoxShadow(color: Color(0x140F1B2D), blurRadius: 20, offset: Offset(0, 8)),
+  ];
+  static const soft = <BoxShadow>[
+    BoxShadow(color: Color(0x0D0F1B2D), blurRadius: 10, offset: Offset(0, 3)),
+  ];
 }

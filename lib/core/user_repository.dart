@@ -39,19 +39,25 @@ class AppUser {
   final String uid;
   final String name;
   final String email;
-  final String phone;
+  final String bio;
+  final String location;
+  final DateTime? birthday;
   final String? photoUrl;
   final bool online;
   final DateTime? lastSeen;
+  final DateTime? createdAt;
 
   const AppUser({
     required this.uid,
     required this.name,
     this.email = '',
-    this.phone = '',
+    this.bio = '',
+    this.location = '',
+    this.birthday,
     this.photoUrl,
     this.online = false,
     this.lastSeen,
+    this.createdAt,
   });
 
   String get initials => initialsOf(name);
@@ -64,10 +70,13 @@ class AppUser {
           ? m['name'] as String
           : 'User',
       email: m['email'] as String? ?? '',
-      phone: m['phone'] as String? ?? '',
+      bio: m['bio'] as String? ?? '',
+      location: m['location'] as String? ?? '',
+      birthday: (m['birthday'] as Timestamp?)?.toDate(),
       photoUrl: m['photoUrl'] as String?,
       online: m['online'] as bool? ?? false,
       lastSeen: (m['lastSeen'] as Timestamp?)?.toDate(),
+      createdAt: (m['createdAt'] as Timestamp?)?.toDate(),
     );
   }
 }
@@ -91,7 +100,7 @@ class UserRepository {
 
   /// Creates users/{uid} if it does not exist yet (safety net for any
   /// sign-in path).
-  Future<void> ensureProfile(User u, {String? name, String? phone}) async {
+  Future<void> ensureProfile(User u, {String? name}) async {
     final ref = _users.doc(u.uid);
     final snap = await ref.get();
     if (snap.exists) return;
@@ -99,7 +108,8 @@ class UserRepository {
       'uid': u.uid,
       'name': (name ?? u.displayName ?? u.phoneNumber ?? 'User').trim(),
       'email': u.email ?? '',
-      'phone': phone ?? u.phoneNumber ?? '',
+      'bio': '',
+      'location': '',
       'photoUrl': u.photoURL,
       'online': true,
       'lastSeen': FieldValue.serverTimestamp(),
@@ -112,11 +122,24 @@ class UserRepository {
     'lastSeen': FieldValue.serverTimestamp(),
   }, SetOptions(merge: true));
 
-  Future<void> updateProfile(String uid, {String? name, String? phone}) =>
-      _users.doc(uid).set({
-        if (name != null) 'name': name.trim(),
-        if (phone != null) 'phone': phone.trim(),
-      }, SetOptions(merge: true));
+  Future<void> updateProfile(
+    String uid, {
+    String? name,
+    String? bio,
+    String? location,
+    DateTime? birthday,
+  }) => _users.doc(uid).set({
+    if (name != null) 'name': name.trim(),
+    if (bio != null) 'bio': bio.trim(),
+    if (location != null) 'location': location.trim(),
+    if (birthday != null) 'birthday': Timestamp.fromDate(birthday),
+  }, SetOptions(merge: true));
+
+  Future<void> clearBirthday(String uid) =>
+      _users.doc(uid).update({'birthday': FieldValue.delete()});
+
+  Future<void> removeAvatar(String uid) =>
+      _users.doc(uid).update({'photoUrl': FieldValue.delete()});
 
   Future<void> uploadAvatar(String uid, File file) async {
     final data = await fileToDataUri(file);

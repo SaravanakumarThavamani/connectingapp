@@ -1,4 +1,5 @@
 import 'package:connectingapp/core/auth_repository.dart';
+import 'package:connectingapp/core/session_store.dart';
 import 'package:connectingapp/features/auth/login/login_state.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -10,6 +11,18 @@ class LoginNotifier extends Notifier<LoginState> {
   void setPassword(String v) => state = state.copyWith(password: v);
   void toggleObscure() => state = state.copyWith(obscure: !state.obscure);
   void toggleRemember(bool? v) => state = state.copyWith(remember: v ?? false);
+
+  /// Loads the saved "Remember me" choice (email and password) so the screen
+  /// can fill the text fields.
+  Future<RememberedLogin> restore() async {
+    final saved = await SessionStore.load();
+    state = state.copyWith(
+      remember: saved.remember,
+      email: saved.email,
+      password: saved.password,
+    );
+    return saved;
+  }
 
   /// Returns true when login succeeds.
   Future<bool> login() async {
@@ -32,7 +45,7 @@ class LoginNotifier extends Notifier<LoginState> {
     try {
       await ref
           .read(authRepositoryProvider)
-          .signIn(state.email, state.password);
+          .signIn(state.email, state.password, remember: state.remember);
       state = state.copyWith(loading: false);
       return true;
     } catch (e) {
@@ -51,19 +64,6 @@ class LoginNotifier extends Notifier<LoginState> {
     } catch (e) {
       state = state.copyWith(loading: false, error: AuthRepository.message(e));
       return false;
-    }
-  }
-
-  /// Returns an error message, or null when the reset email was sent.
-  Future<String?> resetPassword(String email) async {
-    if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email.trim())) {
-      return 'Enter a valid email';
-    }
-    try {
-      await ref.read(authRepositoryProvider).sendPasswordReset(email);
-      return null;
-    } catch (e) {
-      return AuthRepository.message(e);
     }
   }
 }

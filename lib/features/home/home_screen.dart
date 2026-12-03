@@ -4,6 +4,8 @@ import 'package:connectingapp/core/providers.dart';
 import 'package:connectingapp/core/push_service.dart';
 import 'package:connectingapp/core/user_repository.dart';
 import 'package:connectingapp/features/calls/calls_screen.dart';
+import 'package:connectingapp/features/chat/group_call_picker.dart';
+import 'package:connectingapp/features/chat/group_call_provider.dart';
 import 'package:connectingapp/features/chat/call_provider.dart';
 import 'package:connectingapp/features/chat/chat_list.dart';
 import 'package:connectingapp/features/chat/chat_provider.dart';
@@ -55,6 +57,20 @@ class _MainScreenState extends ConsumerState<MainScreen>
     }
   }
 
+  Future<void> _joinTransferred(CallInfo call) async {
+    final nav = Navigator.of(context);
+    final phase = ref.read(callProvider).phase;
+    final inCall = phase != CallPhase.idle && phase != CallPhase.ended;
+    await ref.read(callProvider.notifier).endForTransfer();
+    if (!mounted) return;
+    ref.read(groupCallProvider.notifier).acceptIncoming(call);
+    if (inCall) {
+      nav.pushReplacement(groupCallRoute());
+    } else {
+      nav.push(groupCallRoute());
+    }
+  }
+
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
@@ -82,7 +98,18 @@ class _MainScreenState extends ConsumerState<MainScreen>
     // Ring when somebody calls me (while the app is open).
     ref.listen<CallInfo?>(incomingCallProvider, (prev, call) {
       if (call == null || call.id == _shownCallId) return;
-      if (ref.read(callProvider).phase != CallPhase.idle) return; // busy
+      // The person I am talking to added someone: move my call into the
+      // group call automatically instead of ringing.
+      if (call.transferFrom != null &&
+          call.transferFrom == ref.read(callProvider.notifier).lastCallId) {
+        _shownCallId = call.id;
+        _joinTransferred(call);
+        return;
+      }
+      if (ref.read(callProvider).phase != CallPhase.idle ||
+          ref.read(groupCallProvider).phase != CallPhase.idle) {
+        return; // busy
+      }
       _shownCallId = call.id;
       Navigator.of(context).push(
         MaterialPageRoute<void>(
@@ -105,11 +132,18 @@ class _MainScreenState extends ConsumerState<MainScreen>
         .fold<int>(0, (sum, c) => sum + c.unread);
 
     return Scaffold(
-      backgroundColor: AppColors.surface,
+      backgroundColor: AppColors.bg,
       body: IndexedStack(index: index, children: pages),
       bottomNavigationBar: DecoratedBox(
         decoration: const BoxDecoration(
-          border: Border(top: BorderSide(color: AppColors.outline)),
+          color: AppColors.surface,
+          boxShadow: [
+            BoxShadow(
+              color: Color(0x120F1B2D),
+              blurRadius: 16,
+              offset: Offset(0, -4),
+            ),
+          ],
         ),
         child: NavigationBar(
           selectedIndex: index,

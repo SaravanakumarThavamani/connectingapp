@@ -1,3 +1,4 @@
+import 'package:connectingapp/const/app_dialog.dart';
 import 'package:connectingapp/const/color_constant.dart';
 import 'package:connectingapp/const/common_text_widget.dart';
 import 'package:connectingapp/const/gradient_header.dart';
@@ -30,8 +31,7 @@ final usersByIdProvider = Provider<Map<String, AppUser>>((ref) {
 bool _matches(AppUser u, String q) =>
     q.isEmpty ||
     u.name.toLowerCase().contains(q) ||
-    u.email.toLowerCase().contains(q) ||
-    u.phone.contains(q);
+    u.email.toLowerCase().contains(q);
 
 int _byName(AppUser a, AppUser b) =>
     a.name.toLowerCase().compareTo(b.name.toLowerCase());
@@ -91,6 +91,7 @@ class ContactsScreen extends ConsumerWidget {
     if (picker) return const _PickerPage();
 
     final incoming = ref.watch(incomingRequestsProvider).length;
+    final friends = ref.watch(friendIdsProvider).length;
 
     return DefaultTabController(
       length: 3,
@@ -98,7 +99,12 @@ class ContactsScreen extends ConsumerWidget {
         children: [
           TabHeader(
             title: 'People',
-            searchHint: 'Search by name, email or phone',
+            subtitle: incoming > 0
+                ? '$incoming new request${incoming == 1 ? '' : 's'}'
+                : friends == 0
+                ? 'Find people to chat with'
+                : '$friends friend${friends == 1 ? '' : 's'}',
+            searchHint: 'Search by name or email',
             onSearch: ref.read(contactSearchProvider.notifier).set,
           ),
           Material(
@@ -107,6 +113,7 @@ class ContactsScreen extends ConsumerWidget {
               labelColor: AppColors.primary,
               unselectedLabelColor: AppColors.textSecondary,
               indicatorColor: AppColors.primary,
+              indicatorSize: TabBarIndicatorSize.label,
               dividerColor: AppColors.outline,
               labelStyle: const TextStyle(
                 fontSize: 14,
@@ -147,14 +154,16 @@ class _PickerPage extends ConsumerWidget {
     final me = ref.watch(uidProvider) ?? '';
     final users = ref.watch(contactsProvider);
     return Scaffold(
-      backgroundColor: AppColors.surface,
+      backgroundColor: AppColors.bg,
       body: Column(
         children: [
           TabHeader(
             title: 'New chat',
+            subtitle: 'Pick a friend to message',
             onSearch: ref.read(contactSearchProvider.notifier).set,
-            trailing: IconButton(
-              icon: const Icon(Icons.close_rounded, color: AppColors.text),
+            trailing: HeaderIconButton(
+              icon: Icons.close_rounded,
+              tooltip: 'Close',
               onPressed: () => Navigator.pop(context),
             ),
           ),
@@ -167,11 +176,9 @@ class _PickerPage extends ConsumerWidget {
                         'Add people from the People tab. You can chat and call once they accept.',
                   )
                 : ListView.separated(
+                    padding: EdgeInsets.fromLTRB(context.sw(12), context.sh(12), context.sw(12), context.sh(8)),
                     itemCount: users.length,
-                    separatorBuilder: (_, __) => Divider(
-                      indent: context.sw(80),
-                      endIndent: context.sw(16),
-                    ),
+                    separatorBuilder: (_, __) => const SizedBox.shrink(),
                     itemBuilder: (context, i) {
                       final u = users[i];
                       return _PersonTile(
@@ -214,10 +221,10 @@ class _FriendsTab extends ConsumerWidget {
       );
     }
     return ListView.separated(
-      padding: EdgeInsets.symmetric(vertical: context.sh(4)),
+      padding: EdgeInsets.fromLTRB(context.sw(12), context.sh(12), context.sw(12), context.sh(8)),
       itemCount: users.length,
       separatorBuilder: (_, __) =>
-          Divider(indent: context.sw(80), endIndent: context.sw(16)),
+          const SizedBox.shrink(),
       itemBuilder: (context, i) {
         final u = users[i];
         final chat = Chat.forUser(me, u);
@@ -345,7 +352,7 @@ class _RequestsTab extends ConsumerWidget {
       }
     }
     return ListView(
-      padding: EdgeInsets.only(bottom: context.sh(16)),
+      padding: EdgeInsets.fromLTRB(context.sw(12), context.sh(4), context.sw(12), context.sh(16)),
       children: children,
     );
   }
@@ -373,10 +380,10 @@ class _FindTab extends ConsumerWidget {
       );
     }
     return ListView.separated(
-      padding: EdgeInsets.symmetric(vertical: context.sh(4)),
+      padding: EdgeInsets.fromLTRB(context.sw(12), context.sh(12), context.sw(12), context.sh(8)),
       itemCount: users.length,
       separatorBuilder: (_, __) =>
-          Divider(indent: context.sw(80), endIndent: context.sw(16)),
+          const SizedBox.shrink(),
       itemBuilder: (context, i) {
         final u = users[i];
         return Consumer(
@@ -438,10 +445,8 @@ class _PersonTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final sub =
         subtitle ??
-        (user.online
-            ? 'Online'
-            : (user.email.isNotEmpty ? user.email : user.phone));
-    return ListTile(
+        (user.online ? 'Online' : user.email);
+    return ListCard(child: ListTile(
       onTap: onTap,
       contentPadding: EdgeInsets.symmetric(
         horizontal: context.sw(16),
@@ -483,7 +488,7 @@ class _PersonTile extends StatelessWidget {
         maxLines: 1,
       ),
       trailing: trailing,
-    );
+    ));
   }
 }
 
@@ -575,23 +580,11 @@ Future<bool> _confirm(
   String title,
   String message,
   String action,
-) async {
-  final ok = await showDialog<bool>(
-    context: context,
-    builder: (ctx) => AlertDialog(
-      title: Text(title),
-      content: Text(message),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(ctx, false),
-          child: const Text('Cancel'),
-        ),
-        TextButton(
-          onPressed: () => Navigator.pop(ctx, true),
-          child: Text(action, style: const TextStyle(color: AppColors.danger)),
-        ),
-      ],
-    ),
-  );
-  return ok ?? false;
-}
+) => showAppConfirm(
+  context,
+  title: title,
+  message: message,
+  confirmLabel: action,
+  icon: Icons.person_remove_outlined,
+  danger: true,
+);

@@ -4,6 +4,7 @@ import 'package:connectingapp/const/size_constant.dart';
 import 'package:connectingapp/features/chat/call_launcher.dart';
 import 'package:connectingapp/features/chat/call_provider.dart';
 import 'package:connectingapp/features/chat/chat_widget.dart';
+import 'package:connectingapp/features/chat/group_call_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -38,6 +39,26 @@ class VoiceCallScreen extends ConsumerWidget {
                   ),
                   SizedBox(height: context.sh(6)),
                   AppText(s.statusText, size: 15, color: Colors.white70),
+                  if (s.headset)
+                    Padding(
+                      padding: EdgeInsets.only(top: context.sh(10)),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.headphones_rounded,
+                            size: 16,
+                            color: Colors.white,
+                          ),
+                          SizedBox(width: context.sw(6)),
+                          const AppText(
+                            'Headset connected',
+                            size: 13,
+                            color: Colors.white,
+                          ),
+                        ],
+                      ),
+                    ),
                   const Spacer(),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceEvenly,
@@ -58,6 +79,12 @@ class VoiceCallScreen extends ConsumerWidget {
                         active: s.speaker,
                         onTap: n.toggleSpeaker,
                       ),
+                      if (s.phase == CallPhase.connected)
+                        CallButton(
+                          icon: Icons.person_add_alt_1_rounded,
+                          label: 'Add',
+                          onTap: () => addPeopleToOneToOne(context, ref),
+                        ),
                     ],
                   ),
                   SizedBox(height: context.sh(28)),

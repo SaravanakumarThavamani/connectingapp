@@ -11,6 +11,7 @@ import 'package:connectingapp/features/chat/call_launcher.dart';
 import 'package:connectingapp/features/chat/chat_provider.dart';
 import 'package:connectingapp/features/chat/chat_widget.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -31,6 +32,29 @@ class ChatScreen extends ConsumerStatefulWidget {
 }
 
 class _ChatScreenState extends ConsumerState<ChatScreen> {
+  bool _clearing = false;
+
+  /// Clears the chat with an in-place loading state: the messages stay visible
+  /// under a soft overlay (no pop-up dialog, no blank white screen), then the
+  /// empty chat with the "Say hi" replies appears.
+  Future<void> _clearChat(String me) async {
+    setState(() => _clearing = true);
+    var ok = true;
+    try {
+      await Future.wait([
+        ref.read(chatRepositoryProvider).clearHistory(widget.chat.id, me),
+        Future<void>.delayed(const Duration(milliseconds: 700)),
+      ]);
+    } catch (_) {
+      ok = false;
+    }
+    if (!mounted) return;
+    setState(() => _clearing = false);
+    // ScaffoldMessenger.of(context).showSnackBar(
+    //   SnackBar(content: Text(ok ? 'Chat cleared' : 'Could not clear the chat')),
+    // );
+  }
+
   void _markRead() {
     final me = ref.read(uidProvider);
     if (me == null) return;
@@ -66,14 +90,39 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     return Scaffold(
       backgroundColor: AppColors.bg,
       appBar: AppBar(
-        backgroundColor: AppColors.surface,
-        foregroundColor: AppColors.text,
+        backgroundColor: AppColors.primaryDark,
+        foregroundColor: Colors.white,
         elevation: 0,
         titleSpacing: 0,
-        shape: const Border(bottom: BorderSide(color: AppColors.outline)),
+        systemOverlayStyle: SystemUiOverlayStyle.light,
+        flexibleSpace: Container(
+          decoration: const BoxDecoration(gradient: AppColors.gradient),
+        ),
         title: Row(
           children: [
-            Avatar(name: name, photoUrl: photo, size: 40),
+            Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Avatar(name: name, photoUrl: photo, size: 40),
+                if (other?.online ?? false)
+                  Positioned(
+                    right: -1,
+                    bottom: -1,
+                    child: Container(
+                      width: context.sw(12),
+                      height: context.sw(12),
+                      decoration: BoxDecoration(
+                        color: AppColors.accent,
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: AppColors.primaryDark,
+                          width: 2,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
             SizedBox(width: context.sw(12)),
             Expanded(
               child: Column(
@@ -82,16 +131,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                   AppText(
                     name,
                     size: 16,
-                    weight: FontWeight.w600,
-                    color: AppColors.text,
+                    weight: FontWeight.w700,
+                    color: Colors.white,
                     maxLines: 1,
                   ),
                   AppText(
                     _lastSeenText(other),
                     size: 12,
                     color: (other?.online ?? false)
-                        ? AppColors.accent
-                        : AppColors.textSecondary,
+                        ? const Color(0xFF8FF0C4)
+                        : Colors.white70,
                   ),
                 ],
               ),
@@ -101,14 +150,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         actions: [
           IconButton(
             tooltip: 'Voice call',
-            color: AppColors.primary,
             icon: const Icon(Icons.call_outlined),
             onPressed: () =>
                 startCall(context, ref, chat: callChat, video: false),
           ),
           IconButton(
             tooltip: 'Video call',
-            color: AppColors.primary,
             icon: const Icon(Icons.videocam_outlined),
             onPressed: () =>
                 startCall(context, ref, chat: callChat, video: true),
@@ -117,32 +164,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             tooltip: 'More',
             onSelected: (v) async {
               if (v != 'clear') return;
-              final ok = await showDialog<bool>(
-                context: context,
-                builder: (ctx) => AlertDialog(
-                  title: const Text('Clear chat?'),
-                  content: const Text(
-                    'All messages will be cleared from your chat. '
-                    'The other person keeps their copy.',
-                  ),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(ctx, false),
-                      child: const Text('Cancel'),
-                    ),
-                    TextButton(
-                      onPressed: () => Navigator.pop(ctx, true),
-                      child: const Text('Clear'),
-                    ),
-                  ],
-                ),
-              );
               final me = ref.read(uidProvider);
-              if (ok == true && me != null) {
-                await ref
-                    .read(chatRepositoryProvider)
-                    .clearHistory(chat.id, me);
-              }
+              if (me == null || !mounted) return;
+              await _clearChat(me);
             },
             itemBuilder: (_) => const [
               PopupMenuItem(value: 'clear', child: Text('Clear chat')),
@@ -153,7 +177,57 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       ),
       body: Column(
         children: [
-          Expanded(child: _Messages(chatId: chat.id)),
+          Expanded(
+            child: Stack(
+              children: [
+                _Messages(
+                  chatId: chat.id,
+                  otherUid: chat.otherUid,
+                  name: name,
+                  photoUrl: photo,
+                ),
+                if (_clearing)
+                  Positioned.fill(
+                    child: AbsorbPointer(
+                      child: Container(
+                        color: AppColors.bg.withValues(alpha: 0.75),
+                        alignment: Alignment.center,
+                        child: Container(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: context.sw(22),
+                            vertical: context.sh(16),
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.surface,
+                            borderRadius: BorderRadius.circular(context.sw(16)),
+                            boxShadow: AppShadows.card,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const SizedBox(
+                                width: 22,
+                                height: 22,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 3,
+                                ),
+                              ),
+                              SizedBox(width: context.sw(14)),
+                              const AppText(
+                                'Clearing chat…',
+                                size: 15,
+                                weight: FontWeight.w600,
+                                color: AppColors.text,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
           Consumer(
             builder: (context, ref, _) {
               final ready = ref.watch(friendshipsProvider).hasValue;
@@ -161,7 +235,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                   .watch(friendIdsProvider)
                   .contains(chat.otherUid);
               if (!ready || isFriend) {
-                return _InputBar(chatId: chat.id, otherUid: chat.otherUid);
+                return IgnorePointer(
+                  ignoring: _clearing,
+                  child: Opacity(
+                    opacity: _clearing ? 0.5 : 1,
+                    child: _InputBar(chatId: chat.id, otherUid: chat.otherUid),
+                  ),
+                );
               }
               return _NotFriendsBar(name: name);
             },
@@ -174,7 +254,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
 
 class _Messages extends ConsumerWidget {
   final String chatId;
-  const _Messages({required this.chatId});
+  final String otherUid;
+  final String name;
+  final String? photoUrl;
+  const _Messages({
+    required this.chatId,
+    required this.otherUid,
+    required this.name,
+    this.photoUrl,
+  });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -191,8 +279,11 @@ class _Messages extends ConsumerWidget {
       ),
       data: (messages) {
         if (messages.isEmpty) {
-          return Center(
-            child: AppText('Say hi 👋', size: 14, color: AppColors.textSecondary),
+          return _EmptyChat(
+            chatId: chatId,
+            otherUid: otherUid,
+            name: name,
+            photoUrl: photoUrl,
           );
         }
         final reversed = messages.reversed.toList();
@@ -206,6 +297,113 @@ class _Messages extends ConsumerWidget {
           itemBuilder: (_, i) => _Bubble(message: reversed[i]),
         );
       },
+    );
+  }
+}
+
+/// Shown when the conversation has no messages: tap a quick reply to send the
+/// first message ("Say hi").
+class _EmptyChat extends ConsumerWidget {
+  final String chatId;
+  final String otherUid;
+  final String name;
+  final String? photoUrl;
+  const _EmptyChat({
+    required this.chatId,
+    required this.otherUid,
+    required this.name,
+    this.photoUrl,
+  });
+
+  static const _quick = <(String, String)>[
+    ('👋 Say hi', 'Hi 👋'),
+    ('Hello!', 'Hello!'),
+    ('How are you?', 'How are you?'),
+  ];
+
+  void _send(BuildContext context, WidgetRef ref, String text) {
+    final me = ref.read(uidProvider);
+    if (me == null) return;
+    ref
+        .read(chatRepositoryProvider)
+        .sendText(chatId, me, otherUid, text)
+        .catchError((_) {
+          if (context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Message failed to send')),
+            );
+          }
+        });
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final ready = ref.watch(friendshipsProvider).hasValue;
+    final isFriend = ref.watch(friendIdsProvider).contains(otherUid);
+    final canSend = !ready || isFriend;
+
+    return Center(
+      child: SingleChildScrollView(
+        padding: EdgeInsets.symmetric(horizontal: context.sw(32)),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Avatar(name: name, photoUrl: photoUrl, size: 88),
+            SizedBox(height: context.sh(14)),
+            AppText(
+              name,
+              size: 18,
+              weight: FontWeight.w700,
+              color: AppColors.text,
+              align: TextAlign.center,
+              maxLines: 1,
+            ),
+            SizedBox(height: context.sh(6)),
+            AppText(
+              canSend
+                  ? 'No messages yet. Break the ice with a quick hello.'
+                  : 'Become friends from the People tab to start chatting.',
+              size: 14,
+              color: AppColors.textSecondary,
+              align: TextAlign.center,
+              height: 1.4,
+            ),
+            if (canSend) ...[
+              SizedBox(height: context.sh(18)),
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: context.sw(8),
+                runSpacing: context.sh(8),
+                children: [
+                  for (final q in _quick)
+                    Material(
+                      color: AppColors.surface,
+                      shape: const StadiumBorder(
+                        side: BorderSide(color: AppColors.outline),
+                      ),
+                      child: InkWell(
+                        customBorder: const StadiumBorder(),
+                        onTap: () => _send(context, ref, q.$2),
+                        child: Padding(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: context.sw(16),
+                            vertical: context.sh(10),
+                          ),
+                          child: AppText(
+                            q.$1,
+                            size: 14,
+                            weight: FontWeight.w600,
+                            color: AppColors.primary,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ],
+        ),
+      ),
     );
   }
 }
@@ -458,8 +656,9 @@ class _InputBarState extends ConsumerState<_InputBar> {
           children: [
             ValueListenableBuilder<bool>(
               valueListenable: _uploading,
-              builder: (_, busy, __) =>
-                  busy ? const LinearProgressIndicator(minHeight: 2) : const SizedBox.shrink(),
+              builder: (_, busy, __) => busy
+                  ? const LinearProgressIndicator(minHeight: 2)
+                  : const SizedBox.shrink(),
             ),
             Row(
               children: [

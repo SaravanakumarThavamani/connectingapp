@@ -12,6 +12,32 @@ service cloud.firestore {
         get(/databases/$(database)/documents/friendships/$(pairId(a, b))).data.status == 'accepted';
     }
 
+    function friendOrSelf(caller, m) {
+      return m == caller || areFriends(caller, m);
+    }
+
+    // Group calls: up to 8 people at the start, everybody must be a friend of
+    // the caller.
+    function groupOk(m, caller) {
+      return m.size() >= 2 && m.size() <= 8 && caller in m &&
+        friendOrSelf(caller, m[0]) && friendOrSelf(caller, m[1]) &&
+        (m.size() < 3 || friendOrSelf(caller, m[2])) &&
+        (m.size() < 4 || friendOrSelf(caller, m[3])) &&
+        (m.size() < 5 || friendOrSelf(caller, m[4])) &&
+        (m.size() < 6 || friendOrSelf(caller, m[5])) &&
+        (m.size() < 7 || friendOrSelf(caller, m[6])) &&
+        (m.size() < 8 || friendOrSelf(caller, m[7]));
+    }
+
+    // Adding someone to a running call: exactly one new member appended at the
+    // end, and that person must be a friend of whoever adds them. (The list
+    // keeps people who already left, so its cap is higher than the call cap.)
+    function appendsOneFriend(oldM, newM, caller) {
+      return newM.size() == oldM.size() + 1 && newM.size() <= 16 &&
+        newM[0:oldM.size()] == oldM &&
+        areFriends(caller, newM[oldM.size()]);
+    }
+
     // Profiles: anyone signed in can read (find people); only the owner writes.
     match /users/{uid} {
       allow read: if signedIn();
@@ -66,12 +92,32 @@ service cloud.firestore {
       allow create: if signedIn() &&
         request.resource.data.callerId == request.auth.uid &&
         request.auth.uid in request.resource.data.members &&
-        areFriends(request.resource.data.callerId, request.resource.data.calleeId);
-      allow update: if signedIn() && request.auth.uid in resource.data.members;
+        (
+          (request.resource.data.get('isGroup', false) == false &&
+            areFriends(request.resource.data.callerId, request.resource.data.calleeId)) ||
+          (request.resource.data.get('isGroup', false) == true &&
+            groupOk(request.resource.data.members, request.auth.uid))
+        );
+      allow update: if signedIn() && request.auth.uid in resource.data.members &&
+        (request.resource.data.members == resource.data.members ||
+         appendsOneFriend(resource.data.members, request.resource.data.members, request.auth.uid));
 
-      match /{candidates}/{docId} {
+      match /callerCandidates/{docId} {
         allow read, create: if signedIn() &&
           request.auth.uid in get(/databases/$(database)/documents/calls/$(callId)).data.members;
+      }
+      match /calleeCandidates/{docId} {
+        allow read, create: if signedIn() &&
+          request.auth.uid in get(/databases/$(database)/documents/calls/$(callId)).data.members;
+      }
+
+      // Group-call signalling: each message is addressed to one person.
+      match /signals/{sid} {
+        allow read: if signedIn() && resource.data.to == request.auth.uid;
+        allow create: if signedIn() &&
+          request.resource.data.from == request.auth.uid &&
+          request.auth.uid in get(/databases/$(database)/documents/calls/$(callId)).data.members &&
+          request.resource.data.to in get(/databases/$(database)/documents/calls/$(callId)).data.members;
       }
     }
   }

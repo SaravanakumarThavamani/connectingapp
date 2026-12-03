@@ -3,10 +3,13 @@ import 'dart:async';
 import 'package:connectingapp/const/color_constant.dart';
 import 'package:connectingapp/const/common_text_widget.dart';
 import 'package:connectingapp/const/size_constant.dart';
+import 'package:connectingapp/core/providers.dart';
 import 'package:connectingapp/core/user_repository.dart';
 import 'package:connectingapp/features/chat/call_launcher.dart';
 import 'package:connectingapp/features/chat/call_provider.dart';
 import 'package:connectingapp/features/chat/chat_widget.dart';
+import 'package:connectingapp/features/chat/group_call_picker.dart';
+import 'package:connectingapp/features/chat/group_call_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -44,6 +47,11 @@ class _IncomingCallScreenState extends ConsumerState<IncomingCallScreen> {
   void _accept(String? photoUrl) {
     _handled = true;
     final c = widget.call;
+    if (c.isGroup) {
+      ref.read(groupCallProvider.notifier).acceptIncoming(c);
+      openGroupCallScreen(context, replace: true);
+      return;
+    }
     ref.read(callProvider.notifier).acceptIncoming(c);
     openCallScreen(
       context,
@@ -56,7 +64,11 @@ class _IncomingCallScreenState extends ConsumerState<IncomingCallScreen> {
 
   void _decline() {
     _handled = true;
-    ref.read(callProvider.notifier).reject(widget.call.id);
+    if (widget.call.isGroup) {
+      ref.read(groupCallProvider.notifier).decline(widget.call.id);
+    } else {
+      ref.read(callProvider.notifier).reject(widget.call.id);
+    }
     Navigator.of(context).pop();
   }
 
@@ -84,7 +96,11 @@ class _IncomingCallScreenState extends ConsumerState<IncomingCallScreen> {
             children: [
               SizedBox(height: context.sh(64)),
               AppText(
-                c.video ? 'Incoming video call' : 'Incoming voice call',
+                c.isGroup
+                    ? (c.video
+                          ? 'Incoming group video call'
+                          : 'Incoming group voice call')
+                    : (c.video ? 'Incoming video call' : 'Incoming voice call'),
                 size: 14,
                 color: Colors.white70,
               ),
@@ -97,6 +113,16 @@ class _IncomingCallScreenState extends ConsumerState<IncomingCallScreen> {
                 weight: FontWeight.bold,
                 color: Colors.white,
               ),
+              if (c.isGroup)
+                Padding(
+                  padding: EdgeInsets.only(top: context.sh(6)),
+                  child: AppText(
+                    'with ${c.memberNames.entries.where((e) => e.key != c.callerId && e.key != ref.read(uidProvider)).map((e) => e.value).join(', ')}',
+                    size: 14,
+                    color: Colors.white70,
+                    maxLines: 2,
+                  ),
+                ),
               const Spacer(),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceEvenly,

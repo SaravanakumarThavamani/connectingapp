@@ -1,6 +1,7 @@
 import 'package:connectingapp/core/friend_repository.dart';
 import 'package:connectingapp/features/chat/call_provider.dart';
 import 'package:connectingapp/features/chat/chat_provider.dart';
+import 'package:connectingapp/features/chat/group_call_provider.dart';
 import 'package:connectingapp/features/chat/vide_screen.dart';
 import 'package:connectingapp/features/chat/voice_screen.dart';
 import 'package:flutter/material.dart';
@@ -13,7 +14,8 @@ void startCall(
   required Chat chat,
   required bool video,
 }) {
-  if (ref.read(callProvider).phase != CallPhase.idle) {
+  if (ref.read(callProvider).phase != CallPhase.idle ||
+      ref.read(groupCallProvider).phase != CallPhase.idle) {
     ScaffoldMessenger.of(
       context,
     ).showSnackBar(const SnackBar(content: Text('You are already in a call')));
@@ -68,7 +70,20 @@ void closeCallScreen(BuildContext context, WidgetRef ref) {
       context,
     ).showSnackBar(SnackBar(content: Text(error)));
   }
-  if (Navigator.of(context).canPop()) Navigator.of(context).pop();
+  removeOwnRoute(context);
+}
+
+/// Closes the route that [context] belongs to, even if another screen has
+/// already been pushed on top of it (for example when a call turns into a
+/// group call).
+void removeOwnRoute(BuildContext context) {
+  final route = ModalRoute.of(context);
+  if (route == null || !route.isActive) return;
+  if (route.isCurrent) {
+    Navigator.of(context).pop();
+  } else {
+    Navigator.of(context).removeRoute(route);
+  }
 }
 
 /// Call this inside build() of a call screen.
