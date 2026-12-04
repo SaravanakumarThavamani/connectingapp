@@ -7,6 +7,7 @@ ChatCall push worker (free). Sends a push when:
 Runs on Render's free web service: the small web page at the bottom lets a
 pinger (UptimeRobot, every 5 min) keep it awake.
 """
+import base64
 import json
 import logging
 import os
@@ -29,12 +30,17 @@ def _credentials():
     """Key from: env FIREBASE_KEY_JSON (whole JSON text), a file path in
     GOOGLE_APPLICATION_CREDENTIALS, next to worker.py, or Render's /etc/secrets."""
     raw = os.environ.get("FIREBASE_KEY_JSON")
+    b64 = os.environ.get("FIREBASE_KEY_B64")
+    if b64 and not raw:  # whole key file, base64-encoded (one single line)
+        raw = base64.b64decode(b64.strip()).decode("utf-8")
     if raw:
         # tolerate extra text around the JSON (``` fences, quotes, spaces)
         start, end = raw.find("{"), raw.rfind("}")
         if start == -1 or end == -1:
+            # no braces => it is NOT the key, so showing the first chars is safe
             raise SystemExit(
-                "FIREBASE_KEY_JSON has no { ... } in it - paste the whole key file text."
+                f"FIREBASE_KEY_JSON is {len(raw)} characters long and starts with "
+                f"{raw[:6]!r} - that is not the key file text (it must start with {{)."
             )
         return credentials.Certificate(json.loads(raw[start:end + 1]))
     here = os.path.dirname(os.path.abspath(__file__))
