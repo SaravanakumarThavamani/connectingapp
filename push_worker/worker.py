@@ -32,7 +32,20 @@ def _credentials():
     raw = os.environ.get("FIREBASE_KEY_JSON")
     b64 = os.environ.get("FIREBASE_KEY_B64")
     if b64 and not raw:  # whole key file, base64-encoded (one single line)
-        raw = base64.b64decode(b64.strip()).decode("utf-8")
+        b64 = b64.strip()
+        if len(b64) < 500:  # a real key file is ~3000+ chars, so this is NOT it
+            raise SystemExit(
+                f"FIREBASE_KEY_B64 is only {len(b64)} characters (starts with {b64[:6]!r}). "
+                "A real key is about 3000+ characters. You pasted the wrong text "
+                "(probably the key ID). Re-run the PowerShell copy command and paste again."
+            )
+        try:
+            raw = base64.b64decode(b64).decode("utf-8")
+        except Exception:
+            raise SystemExit(
+                f"FIREBASE_KEY_B64 ({len(b64)} chars) is not valid base64 of the key file. "
+                "Re-run the PowerShell copy command and paste again."
+            )
     if raw:
         # tolerate extra text around the JSON (``` fences, quotes, spaces)
         start, end = raw.find("{"), raw.rfind("}")
