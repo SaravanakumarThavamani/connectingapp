@@ -1,9 +1,12 @@
 import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:connectingapp/core/callpush_api.dart';
+import 'package:connectingapp/core/ice_servers.dart';
 import 'package:connectingapp/core/providers.dart';
 import 'package:connectingapp/core/user_repository.dart';
 import 'package:connectingapp/features/chat/chat_provider.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
@@ -120,9 +123,7 @@ final callsProvider = StreamProvider<List<CallInfo>>((ref) {
       .map((q) {
         final list = q.docs.map(CallInfo.fromDoc).toList();
         final now = DateTime.now();
-        list.sort(
-          (a, b) => (b.createdAt ?? now).compareTo(a.createdAt ?? now),
-        );
+        list.sort((a, b) => (b.createdAt ?? now).compareTo(a.createdAt ?? now));
         return list;
       });
 });
@@ -263,7 +264,25 @@ String formatDuration(int seconds) {
 // =====================================================================
 // WebRTC + Firestore signalling
 // =====================================================================
+/// Live connection log shown on the voice call screen (for debugging).
+final ValueNotifier<String> callDebug = ValueNotifier<String>('');
+
 class CallNotifier extends Notifier<CallState> {
+  /// Logs to the console and to the on-screen debug panel (last 12 lines).
+  void ccLog(String msg) {
+    debugPrint(msg);
+    final t = DateTime.now();
+    final stamp =
+        '${t.minute.toString().padLeft(2, '0')}:${t.second.toString().padLeft(2, '0')}';
+    final lines = callDebug.value.isEmpty
+        ? <String>[]
+        : callDebug.value.split('\n');
+    lines.add('$stamp ${msg.replaceFirst('CC ', '')}');
+    callDebug.value = lines
+        .skip(lines.length > 12 ? lines.length - 12 : 0)
+        .join('\n');
+  }
+
   final localRenderer = RTCVideoRenderer();
   final remoteRenderer = RTCVideoRenderer();
   bool _renderersReady = false;
@@ -295,20 +314,6 @@ class CallNotifier extends Notifier<CallState> {
   String? get otherUid => _otherUid;
   String get otherName => _otherName;
 
-  static const _iceConfig = {
-    'iceServers': [
-      {
-        'urls': [
-          'stun:stun.l.google.com:19302',
-          'stun:stun1.l.google.com:19302',
-        ],
-      },
-      // Add a TURN server here for users behind strict NATs / carrier NAT:
-      // {'urls': 'turn:YOUR_HOST:3478', 'username': '...', 'credential': '...'},
-    ],
-    'sdpSemantics': 'unified-plan',
-  };
-
   FirebaseFirestore get _db => ref.read(firestoreProvider);
 
   @override
@@ -332,6 +337,7 @@ class CallNotifier extends Notifier<CallState> {
     final me = ref.read(uidProvider);
     if (me == null) return;
 
+    callDebug.value = '';
     _isCaller = true;
     _finished = false;
     _wasConnected = false;
@@ -375,18 +381,19 @@ class CallNotifier extends Notifier<CallState> {
       });
       await _pc!.setLocalDescription(offer);
 
+      // Ring the other phone even if their app is closed (free online sender).
+      CallPushApi.notifyCall(_callId!);
+
       _listenCallDoc();
       _emit(state.copyWith(phase: CallPhase.ringing));
 
       _ringTimeout = Timer(const Duration(seconds: 45), () {
         if (!_wasConnected) _finish(reason: 'missed', setStatus: 'missed');
       });
-    } catch (e) {
+    } catch (e, st) {
+      ccLog('CC startOutgoing FAILED: $e');
       _emit(state.copyWith(error: _friendly(e)));
-      await _finish(
-        reason: 'error',
-        setStatus: _doc != null ? 'ended' : null,
-      );
+      await _finish(reason: 'error', setStatus: _doc != null ? 'ended' : null);
     }
   }
 
@@ -396,6 +403,7 @@ class CallNotifier extends Notifier<CallState> {
     final offer = call.offer;
     if (offer == null) return;
 
+    callDebug.value = '';
     _isCaller = false;
     _finished = false;
     _wasConnected = false;
@@ -420,7 +428,10 @@ class CallNotifier extends Notifier<CallState> {
         theirCandidates: 'callerCandidates',
       );
       await _pc!.setRemoteDescription(
-        RTCSessionDescription(offer['sdp'] as String?, offer['type'] as String?),
+        RTCSessionDescription(
+          offer['sdp'] as String?,
+          offer['type'] as String?,
+        ),
       );
       _remoteSet = true;
       await _flushPending();
@@ -432,7 +443,8 @@ class CallNotifier extends Notifier<CallState> {
         'status': 'accepted',
       });
       _listenCallDoc();
-    } catch (e) {
+    } catch (e, st) {
+      ccLog('CC acceptIncoming FAILED: $e');
       _emit(state.copyWith(error: _friendly(e)));
       await _finish(reason: 'error', setStatus: 'ended');
     }
@@ -507,22 +519,44 @@ class CallNotifier extends Notifier<CallState> {
     required String myCandidates,
     required String theirCandidates,
   }) async {
-    final pc = await createPeerConnection(_iceConfig);
+    final cfg = await IceServers.config();
+    ccLog('CC iceServers: ${(cfg['iceServers'] as List).length}');
+    final pc = await createPeerConnection(cfg);
+    // final pc = await createPeerConnection(await IceServers.config());
     _pc = pc;
 
     for (final track in _local!.getTracks()) {
       await pc.addTrack(track, _local!);
     }
 
-    pc.onIceCandidate = (c) {
+    pc.onIceConnectionState = (s) => ccLog('CC ICE state: $s');
+    // pc.onIceCandidate = (c) {
+    //   debugPrint('CC local candidate: ${c.candidate}');
+    //   ccLog(
+    //     'CC local cand: ${RegExp(r'typ (\w+)').firstMatch(c.candidate ?? '')?.group(1)}',
+    //   );
+    //   if (c.candidate == null || _doc == null) return;
+    //   _doc!.collection(myCandidates).add({
+    //     'candidate': c.candidate,
+    //     'sdpMid': c.sdpMid,
+    //     'sdpMLineIndex': c.sdpMLineIndex,
+    //   });
+    // };
+    pc.onIceCandidate = (c) async {
       if (c.candidate == null || _doc == null) return;
-      _doc!.collection(myCandidates).add({
-        'candidate': c.candidate,
-        'sdpMid': c.sdpMid,
-        'sdpMLineIndex': c.sdpMLineIndex,
-      });
-    };
 
+      try {
+        await _doc!.collection(myCandidates).add({
+          'candidate': c.candidate,
+          'sdpMid': c.sdpMid,
+          'sdpMLineIndex': c.sdpMLineIndex,
+        });
+
+        ccLog('CC Candidate uploaded');
+      } catch (e) {
+        ccLog('CC Candidate upload ERROR: $e');
+      }
+    };
     pc.onTrack = (event) {
       if (event.streams.isNotEmpty) {
         remoteRenderer.srcObject = event.streams.first;
@@ -530,6 +564,7 @@ class CallNotifier extends Notifier<CallState> {
     };
 
     pc.onConnectionState = (s) {
+      ccLog('CC connection state: $s');
       if (s == RTCPeerConnectionState.RTCPeerConnectionStateConnected) {
         _onConnected();
       } else if (s == RTCPeerConnectionState.RTCPeerConnectionStateFailed) {
@@ -542,6 +577,9 @@ class CallNotifier extends Notifier<CallState> {
         if (change.type != DocumentChangeType.added) continue;
         final d = change.doc.data();
         if (d == null) continue;
+        ccLog(
+          'CC remote cand: ${RegExp(r'typ (\w+)').firstMatch((d['candidate'] as String?) ?? '')?.group(1)}',
+        );
         _addRemoteCandidate(
           RTCIceCandidate(
             d['candidate'] as String?,
@@ -553,13 +591,26 @@ class CallNotifier extends Notifier<CallState> {
     });
   }
 
+  // Future<void> _addRemoteCandidate(RTCIceCandidate c) async {
+  //   if (_remoteSet && _pc != null) {
+  //     try {
+  //       await _pc!.addCandidate(c);
+  //     } catch (_) {}
+  //   } else {
+  //     _pending.add(c); // remote description not applied yet
+  //   }
+  // }
   Future<void> _addRemoteCandidate(RTCIceCandidate c) async {
     if (_remoteSet && _pc != null) {
       try {
         await _pc!.addCandidate(c);
-      } catch (_) {}
+        ccLog('CC Remote candidate added');
+      } catch (e) {
+        ccLog('CC Remote candidate ERROR: $e');
+      }
     } else {
-      _pending.add(c); // remote description not applied yet
+      _pending.add(c);
+      ccLog('CC Candidate queued');
     }
   }
 
@@ -567,9 +618,15 @@ class CallNotifier extends Notifier<CallState> {
     final items = List<RTCIceCandidate>.from(_pending);
     _pending.clear();
     for (final c in items) {
+      // try {
+      //   await _pc?.addCandidate(c);
+      // } catch (_) {}
       try {
-        await _pc?.addCandidate(c);
-      } catch (_) {}
+        await _pc!.addCandidate(c);
+        ccLog('CC222 Remote candidate added');
+      } catch (e) {
+        ccLog('CC 22Remote candidate ERROR: $e');
+      }
     }
   }
 
@@ -581,6 +638,7 @@ class CallNotifier extends Notifier<CallState> {
       // Caller: apply the callee's answer once.
       if (_isCaller && !_answerApplied && d['answer'] != null) {
         _answerApplied = true;
+        ccLog('CC answer received');
         final a = Map<String, dynamic>.from(d['answer'] as Map);
         try {
           await _pc?.setRemoteDescription(
@@ -657,6 +715,11 @@ class CallNotifier extends Notifier<CallState> {
           'duration': secs,
         });
       } catch (_) {}
+    }
+
+    // Caller gave up before it was answered: stop the ringing on their phone.
+    if (caller && !wasConnected && doc != null && reason != 'error') {
+      CallPushApi.notifyCancel(doc.id);
     }
 
     // Only the caller writes the chat log, so it is not duplicated.

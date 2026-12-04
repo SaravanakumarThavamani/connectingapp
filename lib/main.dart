@@ -1,10 +1,12 @@
 import 'package:connectingapp/const/app_theme.dart';
 import 'package:connectingapp/core/auth_repository.dart';
+import 'package:connectingapp/core/call_push.dart';
 import 'package:connectingapp/core/firebase_options.dart';
 import 'package:connectingapp/core/session_store.dart';
 import 'package:connectingapp/features/auth/auth_gate.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -13,6 +15,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+
+  // Rings the phone with a full-screen call UI while the app is closed.
+  FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
 
   final container = ProviderContainer();
 

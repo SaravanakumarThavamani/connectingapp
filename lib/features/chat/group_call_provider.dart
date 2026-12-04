@@ -1,12 +1,15 @@
 import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:connectingapp/core/ice_servers.dart';
 import 'package:connectingapp/core/providers.dart';
 import 'package:connectingapp/core/user_repository.dart';
 import 'package:connectingapp/features/chat/call_provider.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
+
+import '../../core/callpush_api.dart';
 
 // =====================================================================
 // Group calls: a WebRTC "mesh" (every person connects to every other
@@ -164,19 +167,6 @@ class GroupCallNotifier extends Notifier<GroupCallState> {
   final Set<String> _offered = {};
   Future<void> _chain = Future<void>.value();
 
-  static const _iceConfig = {
-    'iceServers': [
-      {
-        'urls': [
-          'stun:stun.l.google.com:19302',
-          'stun:stun1.l.google.com:19302',
-        ],
-      },
-      // Add a TURN server here for users behind strict NATs / mobile data.
-    ],
-    'sdpSemantics': 'unified-plan',
-  };
-
   FirebaseFirestore get _db => ref.read(firestoreProvider);
 
   @override
@@ -262,6 +252,7 @@ class GroupCallNotifier extends Notifier<GroupCallState> {
           });
         } catch (_) {}
       }
+      CallPushApi.notifyCall(_doc!.id); // ring closed apps too
       await _join(me);
       // Nobody picked up: mark as missed after 45 s.
       _ringTimeout = Timer(const Duration(seconds: 45), () {
@@ -409,12 +400,15 @@ class GroupCallNotifier extends Notifier<GroupCallState> {
     final active =
         1 +
         state.names.keys
-            .where((u) => !state.left.contains(u) && !state.declined.contains(u))
+            .where(
+              (u) => !state.left.contains(u) && !state.declined.contains(u),
+            )
             .length;
     final room = kMaxGroupMembers - active;
     if (room <= 0) return false;
 
     var added = 0;
+    final addedUids = <String>[];
     for (final e in people.entries.take(room)) {
       try {
         // One person per update (the security rules check each addition).
@@ -426,8 +420,10 @@ class GroupCallNotifier extends Notifier<GroupCallState> {
           'everJoined': FieldValue.arrayRemove([e.key]),
         });
         added++;
+        addedUids.add(e.key);
       } catch (_) {}
     }
+    if (addedUids.isNotEmpty) CallPushApi.notifyCall(doc.id, only: addedUids);
     return added > 0;
   }
 
@@ -523,7 +519,7 @@ class GroupCallNotifier extends Notifier<GroupCallState> {
 
   // ------------------------------------------------------------ peers
   Future<_Peer> _createPeer(String uid) async {
-    final pc = await createPeerConnection(_iceConfig);
+    final pc = await createPeerConnection(await IceServers.config());
     final renderer = RTCVideoRenderer();
     await renderer.initialize();
     final peer = _Peer(uid, pc, renderer);
@@ -668,6 +664,7 @@ class GroupCallNotifier extends Notifier<GroupCallState> {
     if (doc != null) {
       try {
         if (setStatus != null) {
+          CallPushApi.notifyCancel(doc.id);
           await doc.update({
             'status': setStatus,
             'endedAt': FieldValue.serverTimestamp(),
@@ -675,7 +672,9 @@ class GroupCallNotifier extends Notifier<GroupCallState> {
             if (me != null) 'joined': FieldValue.arrayRemove([me]),
           });
         } else if (me != null) {
-          await doc.update({'joined': FieldValue.arrayRemove([me])});
+          await doc.update({
+            'joined': FieldValue.arrayRemove([me]),
+          });
           // The last person to leave closes the call for everyone.
           final snap = await doc.get();
           final left = List<dynamic>.from(snap.data()?['joined'] ?? const []);
