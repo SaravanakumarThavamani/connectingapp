@@ -7,6 +7,7 @@ ChatCall push worker (free). Sends a push when:
 Runs on Render's free web service: the small web page at the bottom lets a
 pinger (UptimeRobot, every 5 min) keep it awake.
 """
+import json
 import logging
 import os
 from datetime import datetime, timedelta, timezone
@@ -24,7 +25,12 @@ CALL_TTL = 60  # seconds a call push stays valid
 CALL_STALE = 90  # ignore ringing calls older than this
 
 
-def _find_key():
+def _credentials():
+    """Key from: env FIREBASE_KEY_JSON (whole JSON text), a file path in
+    GOOGLE_APPLICATION_CREDENTIALS, next to worker.py, or Render's /etc/secrets."""
+    raw = os.environ.get("FIREBASE_KEY_JSON")
+    if raw:
+        return credentials.Certificate(json.loads(raw))
     here = os.path.dirname(os.path.abspath(__file__))
     for p in (
         os.environ.get("GOOGLE_APPLICATION_CREDENTIALS"),
@@ -32,11 +38,15 @@ def _find_key():
         "/etc/secrets/serviceAccountKey.json",
     ):
         if p and os.path.exists(p):
-            return p
-    raise SystemExit("serviceAccountKey.json not found (Render: Environment -> Secret Files).")
+            return credentials.Certificate(p)
+    raise SystemExit(
+        "Firebase key not found. On Render: Environment -> add variable "
+        "FIREBASE_KEY_JSON with the whole key JSON, or a Secret File named "
+        "serviceAccountKey.json."
+    )
 
 
-firebase_admin.initialize_app(credentials.Certificate(_find_key()))
+firebase_admin.initialize_app(_credentials())
 db = firestore.client()
 
 
