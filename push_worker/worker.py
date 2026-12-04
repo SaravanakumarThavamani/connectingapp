@@ -30,7 +30,13 @@ def _credentials():
     GOOGLE_APPLICATION_CREDENTIALS, next to worker.py, or Render's /etc/secrets."""
     raw = os.environ.get("FIREBASE_KEY_JSON")
     if raw:
-        return credentials.Certificate(json.loads(raw))
+        # tolerate extra text around the JSON (``` fences, quotes, spaces)
+        start, end = raw.find("{"), raw.rfind("}")
+        if start == -1 or end == -1:
+            raise SystemExit(
+                "FIREBASE_KEY_JSON has no { ... } in it - paste the whole key file text."
+            )
+        return credentials.Certificate(json.loads(raw[start:end + 1]))
     here = os.path.dirname(os.path.abspath(__file__))
     for p in (
         os.environ.get("GOOGLE_APPLICATION_CREDENTIALS"),
