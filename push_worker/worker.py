@@ -22,7 +22,24 @@ from google.cloud.firestore_v1.base_query import FieldFilter
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
 log = logging.getLogger("push")
 
-KEY = os.environ.get("GOOGLE_APPLICATION_CREDENTIALS", "serviceAccountKey.json")
+def _find_key():
+    """Env var first, then next to worker.py, then Render's secret-file folder."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    for p in (
+        os.environ.get("GOOGLE_APPLICATION_CREDENTIALS"),
+        os.path.join(here, "serviceAccountKey.json"),
+        "/etc/secrets/serviceAccountKey.json",
+        "serviceAccountKey.json",
+    ):
+        if p and os.path.exists(p):
+            return p
+    raise SystemExit(
+        "serviceAccountKey.json not found. On Render add it under "
+        "Environment -> Secret Files (filename serviceAccountKey.json)."
+    )
+
+
+KEY = _find_key()
 CHANNEL = "cc_alerts"  # messages / friend requests (MainActivity.kt)
 CALL_CHANNEL = "cc_calls"  # ringing channel for calls (MainActivity.kt)
 
